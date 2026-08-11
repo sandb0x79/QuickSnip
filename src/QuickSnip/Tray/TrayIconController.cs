@@ -17,17 +17,20 @@ public sealed class TrayIconController : IDisposable
     private readonly CaptureHistory _history;
     private readonly CaptureController _controller;
     private readonly HotkeyManager _hotkeys;
+    private readonly MouseTriggerHook _mouseTrigger;
     private readonly Icon _normalIcon = IconFactory.Create(Color.FromArgb(45, 125, 255));
     private readonly Icon _warnIcon = IconFactory.Create(Color.FromArgb(217, 72, 52));
     private SettingsWindow? _settingsWindow;
 
     public TrayIconController(AppSettings settings, CaptureHistory history,
-                              CaptureController controller, HotkeyManager hotkeys)
+                              CaptureController controller, HotkeyManager hotkeys,
+                              MouseTriggerHook mouseTrigger)
     {
         _settings = settings;
         _history = history;
         _controller = controller;
         _hotkeys = hotkeys;
+        _mouseTrigger = mouseTrigger;
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("Capture now", null,
@@ -148,7 +151,7 @@ public sealed class TrayIconController : IDisposable
             _settingsWindow.Activate();
             return;
         }
-        _settingsWindow = new SettingsWindow(_settings, _hotkeys, this);
+        _settingsWindow = new SettingsWindow(_settings, _hotkeys, _mouseTrigger, this);
         _settingsWindow.Show();
     }
 

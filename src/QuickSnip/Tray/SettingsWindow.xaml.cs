@@ -10,21 +10,34 @@ public partial class SettingsWindow : Window
 {
     private readonly AppSettings _settings;
     private readonly HotkeyManager _hotkeys;
+    private readonly MouseTriggerHook _mouseTrigger;
     private readonly TrayIconController _tray;
     private readonly bool _initializing = true;
 
-    public SettingsWindow(AppSettings settings, HotkeyManager hotkeys, TrayIconController tray)
+    public SettingsWindow(AppSettings settings, HotkeyManager hotkeys, MouseTriggerHook mouseTrigger,
+                          TrayIconController tray)
     {
         _settings = settings;
         _hotkeys = hotkeys;
+        _mouseTrigger = mouseTrigger;
         _tray = tray;
         InitializeComponent();
         HotkeyBox.Text = settings.HotkeyDisplay;
+        // Derived, not the persisted display string: a hand-edited json with a null or
+        // empty MouseDisplay must not blank the box (or throw) for an active trigger.
+        MouseBox.Text = settings.MouseTrigger.IsEnabled
+            ? MouseTriggerDescriptor.BuildDisplay(settings.MouseModifiers, settings.MouseTrigger.Button)
+            : "None";
         FolderBox.Text = settings.ResolveSaveFolder();
         FileNamePreview.Text = $"Files: {FileNaming.BaseName(DateTime.Now)}.png";
         StartupCheck.IsChecked = settings.LaunchAtStartup;
         UpdatePrintScreenPanel();
         _initializing = false;
+
+        // While this window is open the global trigger is paused, so re-clicking the
+        // configured combo into the capture box reconfigures instead of firing a capture.
+        _mouseTrigger.Suspend();
+        Closed += (_, _) => _mouseTrigger.Resume();
     }
 
     private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -98,6 +111,61 @@ public partial class SettingsWindow : Window
             _tray.SetHotkeyState(restored);
         }
         UpdatePrintScreenPanel();
+    }
+
+    private void MouseBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        var button = e.ChangedButton switch
+        {
+            MouseButton.Middle => MouseTriggerButton.Middle,
+            MouseButton.XButton1 => MouseTriggerButton.XButton1,
+            MouseButton.XButton2 => MouseTriggerButton.XButton2,
+            _ => MouseTriggerButton.None,
+        };
+        if (button == MouseTriggerButton.None)
+            return; // left/right keep their normal focus role
+
+        e.Handled = true;
+
+        uint mods = 0;
+        var m = Keyboard.Modifiers;
+        if (m.HasFlag(ModifierKeys.Control)) mods |= HotkeyDescriptor.ModControl;
+        if (m.HasFlag(ModifierKeys.Shift)) mods |= HotkeyDescriptor.ModShift;
+        if (m.HasFlag(ModifierKeys.Alt)) mods |= HotkeyDescriptor.ModAlt;
+        if (m.HasFlag(ModifierKeys.Windows)) mods |= HotkeyDescriptor.ModWin;
+
+        // Bare middle-click is paste/close-tab/autoscroll everywhere; side buttons are the
+        // feature's whole point, so those may go modifier-free at the user's choice.
+        if (button == MouseTriggerButton.Middle && mods == 0)
+        {
+            MouseError.Text = "Add a modifier (Ctrl, Shift, Alt) for the middle button; bare middle-click is used for paste and tab handling in most apps.";
+            MouseError.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var candidate = new MouseTriggerDescriptor(button, mods,
+            MouseTriggerDescriptor.BuildDisplay(mods, button));
+        if (_mouseTrigger.Register(candidate))
+        {
+            _settings.MouseTrigger = candidate;
+            SettingsStore.Save(_settings);
+            MouseBox.Text = candidate.Display;
+            MouseError.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            MouseError.Text = "Could not install the mouse hook; the trigger is inactive. Details are in quicksnip.log.";
+            MouseError.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void MouseClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        _mouseTrigger.Register(MouseTriggerDescriptor.None);
+        _settings.MouseTrigger = MouseTriggerDescriptor.None;
+        SettingsStore.Save(_settings);
+        MouseBox.Text = "None";
+        MouseError.Visibility = Visibility.Collapsed;
     }
 
     private void ReleasePrtScnButton_Click(object sender, RoutedEventArgs e)

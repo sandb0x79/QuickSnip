@@ -10,6 +10,11 @@ public class AppSettings
     public uint HotkeyVirtualKey { get; set; } = HotkeyDescriptor.VkSnapshot;
     public string HotkeyDisplay { get; set; } = "PrintScreen";
 
+    /// <summary>MouseTriggerButton as an int; 0 (None) means no mouse trigger.</summary>
+    public int MouseButton { get; set; }
+    public uint MouseModifiers { get; set; }
+    public string MouseDisplay { get; set; } = "";
+
     /// <summary>Empty string means the default: Pictures\QuickSnip.</summary>
     public string SaveFolder { get; set; } = "";
 
@@ -24,6 +29,32 @@ public class AppSettings
             HotkeyModifiers = value.Modifiers;
             HotkeyVirtualKey = value.VirtualKey;
             HotkeyDisplay = value.Display;
+        }
+    }
+
+    [JsonIgnore]
+    public MouseTriggerDescriptor MouseTrigger
+    {
+        get
+        {
+            // An out-of-range stored value (hand-edited json) degrades to disabled, not to a
+            // trigger that can never fire.
+            var button = Enum.IsDefined(typeof(MouseTriggerButton), MouseButton)
+                ? (MouseTriggerButton)MouseButton
+                : MouseTriggerButton.None;
+            uint mods = MouseModifiers & (HotkeyDescriptor.ModAlt | HotkeyDescriptor.ModControl
+                | HotkeyDescriptor.ModShift | HotkeyDescriptor.ModWin);
+            // The settings UI refuses a bare middle trigger (it would eat middle-click
+            // system-wide); a hand-edited file must not bypass that rule.
+            if (button == MouseTriggerButton.Middle && mods == 0)
+                button = MouseTriggerButton.None;
+            return new MouseTriggerDescriptor(button, mods, MouseDisplay);
+        }
+        set
+        {
+            MouseButton = (int)value.Button;
+            MouseModifiers = value.Modifiers;
+            MouseDisplay = value.Display;
         }
     }
 

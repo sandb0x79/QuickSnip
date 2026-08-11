@@ -112,11 +112,14 @@ Console.WriteLine("Settings round-trip");
             SaveFolder = @"D:\Shots",
             LaunchAtStartup = true,
         };
+        s.MouseTrigger = new MouseTriggerDescriptor(MouseTriggerButton.XButton1,
+            HotkeyDescriptor.ModControl, "Ctrl+Mouse4");
         SettingsStore.Save(s, tempPath);
         var loaded = SettingsStore.Load(tempPath);
         Check("hotkey survives", loaded.Hotkey == s.Hotkey);
         Check("folder survives", loaded.SaveFolder == s.SaveFolder);
         Check("startup flag survives", loaded.LaunchAtStartup);
+        Check("mouse trigger survives", loaded.MouseTrigger == s.MouseTrigger);
     }
     finally
     {
@@ -125,6 +128,17 @@ Console.WriteLine("Settings round-trip");
 
     var defaults = SettingsStore.Load(Path.Combine(Path.GetTempPath(), "QuickSnipTests", "does-not-exist.json"));
     Check("missing file gives defaults", defaults.Hotkey == HotkeyDescriptor.Default);
+    Check("mouse trigger defaults to disabled", !defaults.MouseTrigger.IsEnabled);
+
+    var outOfRange = new AppSettings { MouseButton = 9, MouseModifiers = 0, MouseDisplay = "???" };
+    Check("out-of-range stored button degrades to disabled", !outOfRange.MouseTrigger.IsEnabled);
+
+    var bareMiddle = new AppSettings { MouseButton = 3, MouseModifiers = 0 };
+    Check("hand-edited bare middle degrades to disabled", !bareMiddle.MouseTrigger.IsEnabled);
+
+    var junkMods = new AppSettings { MouseButton = 1, MouseModifiers = 0xFF02 };
+    Check("unknown modifier bits are masked off",
+        junkMods.MouseTrigger.Modifiers == HotkeyDescriptor.ModControl);
     Check("default folder is Pictures\\QuickSnip",
         defaults.ResolveSaveFolder().EndsWith(Path.Combine("Pictures", "QuickSnip")));
 }
@@ -136,6 +150,20 @@ Console.WriteLine("Hotkey display");
         HotkeyDescriptor.BuildDisplay(
             HotkeyDescriptor.ModControl | HotkeyDescriptor.ModShift | HotkeyDescriptor.ModAlt, "Q")
         == "Ctrl+Shift+Alt+Q");
+}
+
+Console.WriteLine("Mouse trigger display");
+{
+    Check("bare side button", MouseTriggerDescriptor.BuildDisplay(0, MouseTriggerButton.XButton1) == "Mouse4");
+    Check("modified side button",
+        MouseTriggerDescriptor.BuildDisplay(HotkeyDescriptor.ModControl, MouseTriggerButton.XButton2)
+        == "Ctrl+Mouse5");
+    Check("middle with modifiers",
+        MouseTriggerDescriptor.BuildDisplay(
+            HotkeyDescriptor.ModControl | HotkeyDescriptor.ModShift, MouseTriggerButton.Middle)
+        == "Ctrl+Shift+MiddleClick");
+    Check("none renders empty", MouseTriggerDescriptor.BuildDisplay(0, MouseTriggerButton.None) == "");
+    Check("None descriptor is disabled", !MouseTriggerDescriptor.None.IsEnabled);
 }
 
 Console.WriteLine();

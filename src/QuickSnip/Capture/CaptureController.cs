@@ -73,6 +73,17 @@ public sealed class CaptureController
             var cursor = System.Windows.Forms.Cursor.Position;
             var underCursor = windows.FirstOrDefault(w => w.ScreenBoundsPx.Contains(cursor)) ?? windows[0];
             underCursor.Activate();
+            // A hook-triggered capture has no foreground rights (the click was swallowed),
+            // so Activate() can be refused and Esc/Enter would land in the previous app.
+            if (!ForegroundActivator.EnsureForeground(
+                new System.Windows.Interop.WindowInteropHelper(underCursor).Handle))
+            {
+                // An unfocused overlay is worse than no overlay: its keys (Esc, Enter,
+                // Ctrl+Z) would act inside the hidden app underneath.
+                Logger.Log("Overlay could not take foreground; capture cancelled.");
+                CaptureWarning?.Invoke("Could not focus the capture overlay; capture cancelled. Try again.");
+                session.Cancel();
+            }
 
             var result = await session.Result;
             if (result is null)

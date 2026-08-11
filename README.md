@@ -37,7 +37,7 @@ Copy `src/QuickSnip/bin/Release/net10.0-windows/win-x64/publish/QuickSnip.exe` t
 
 | Action | Input |
 |---|---|
-| Start a capture | Hotkey (default PrintScreen), or tray double-click, or tray menu "Capture now" |
+| Start a capture | Hotkey (default PrintScreen), a mouse trigger if configured (side or middle button, optional modifiers; set in Settings), tray double-click, or tray menu "Capture now" |
 | Select region | Drag on the dimmed overlay |
 | Redact | After releasing the drag, drag black boxes inside the selection |
 | Undo last redaction | Ctrl+Z |
@@ -46,6 +46,8 @@ Copy `src/QuickSnip/bin/Release/net10.0-windows/win-x64/publish/QuickSnip.exe` t
 | Re-copy an earlier capture | Tray menu, Recent captures |
 
 Captures save to `Pictures\QuickSnip` as `QuickSnip 2026-08-11 14.32.05.png` (configurable in Settings). Selection is per-monitor: the monitor where the drag starts owns the capture.
+
+A configured mouse trigger is swallowed system-wide while QuickSnip runs (the button stops doing its normal job in other apps), so bare side buttons are allowed but the middle button requires a modifier. Clear it in Settings to give the button back.
 
 If Windows is routing PrintScreen to its own Snipping Tool, the tray icon shows a warning state and Settings offers a one-click "Free up PrintScreen" fix (it sets `PrintScreenKeyForSnippingEnabled=0` under `HKCU\Control Panel\Keyboard`; reversible in Windows Settings > Accessibility > Keyboard).
 

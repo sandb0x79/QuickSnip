@@ -12,6 +12,7 @@ public partial class App : Application
     private Mutex? _mutex;
     private bool _ownsMutex;
     private HotkeyManager? _hotkeys;
+    private MouseTriggerHook? _mouseTrigger;
     private TrayIconController? _tray;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -39,7 +40,9 @@ public partial class App : Application
         _hotkeys = new HotkeyManager();
         _hotkeys.HotkeyPressed += controller.StartCapture;
         bool registered = _hotkeys.Register(settings.Hotkey);
-        _tray = new TrayIconController(settings, history, controller, _hotkeys);
+        _mouseTrigger = new MouseTriggerHook();
+        _mouseTrigger.TriggerPressed += controller.StartCapture;
+        _tray = new TrayIconController(settings, history, controller, _hotkeys, _mouseTrigger);
 
         // Self-heal the Run entry so it always points at the current exe location.
         if (settings.LaunchAtStartup)
@@ -58,6 +61,13 @@ public partial class App : Application
                 "Windows is routing PrintScreen to Snipping Tool. Open Settings to free it up for QuickSnip.");
         else
             _tray.SetHotkeyState(registered);
+
+        // After SetHotkeyState: NotifyIcon balloons replace each other, and a mouse-trigger
+        // failure is the rarer, more actionable message, so it must be the survivor.
+        if (!_mouseTrigger.Register(settings.MouseTrigger))
+            _tray.ShowWarning("Could not activate the mouse trigger "
+                + MouseTriggerDescriptor.BuildDisplay(settings.MouseTrigger.Modifiers, settings.MouseTrigger.Button)
+                + ". Open Settings to reconfigure it.");
     }
 
     private void OnDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -69,6 +79,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // The hook goes first: it must not fire a capture into a disposed tray icon.
+        _mouseTrigger?.Dispose();
         _tray?.Dispose();
         _hotkeys?.Dispose();
         if (_ownsMutex)
