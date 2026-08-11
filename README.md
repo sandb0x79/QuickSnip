@@ -55,7 +55,6 @@ The overlay, hotkey, and clipboard layers are manual-test only. Before trusting 
 - [ ] Point save folder at a read-only location; capture falls back to `%TEMP%\QuickSnip` with a balloon
 - [ ] Change hotkey to a combo owned by another app; error shows, old hotkey still works
 - [ ] Unplug or sleep a monitor mid-selection; overlay cancels cleanly
-- [ ] Over RDP: capture works (expect the remote session's resolution)
 - [ ] Launch a second instance; it exits with a message, first instance unaffected
 
 ## Known limitations (v1)
@@ -64,6 +63,7 @@ The overlay, hotkey, and clipboard layers are manual-test only. Before trusting 
 - Selection cannot span monitors
 - GDI capture washes out HDR content (SDR-tone-mapped capture needs Windows.Graphics.Capture, on the roadmap)
 - Redaction only; no arrows, text, or highlights
+- Untested inside an RDP session (capturing an RDP client window from the local machine is an ordinary capture and works normally)
 
 ## Layout
 
