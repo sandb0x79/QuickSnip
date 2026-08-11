@@ -1,0 +1,78 @@
+using System.Windows;
+using System.Windows.Threading;
+using QuickSnip.Capture;
+using QuickSnip.Core;
+using QuickSnip.Interop;
+using QuickSnip.Tray;
+
+namespace QuickSnip;
+
+public partial class App : Application
+{
+    private Mutex? _mutex;
+    private bool _ownsMutex;
+    private HotkeyManager? _hotkeys;
+    private TrayIconController? _tray;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _mutex = new Mutex(initiallyOwned: true, @"Local\QuickSnipSingleInstance", out _ownsMutex);
+        if (!_ownsMutex)
+        {
+            MessageBox.Show("QuickSnip is already running. Look for its icon in the system tray.",
+                "QuickSnip");
+            Shutdown();
+            return;
+        }
+
+        DispatcherUnhandledException += OnDispatcherException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            Logger.Log("Fatal", args.ExceptionObject as Exception
+                ?? new Exception(args.ExceptionObject?.ToString() ?? "unknown"));
+
+        Logger.Log("QuickSnip starting.");
+        var settings = SettingsStore.Load();
+        var history = new CaptureHistory();
+        var controller = new CaptureController(settings, history);
+        _hotkeys = new HotkeyManager();
+        _hotkeys.HotkeyPressed += controller.StartCapture;
+        bool registered = _hotkeys.Register(settings.Hotkey);
+        _tray = new TrayIconController(settings, history, controller, _hotkeys);
+
+        // Self-heal the Run entry so it always points at the current exe location.
+        if (settings.LaunchAtStartup)
+        {
+            try { StartupRegistrar.SetEnabled(true); }
+            catch (Exception ex) { Logger.Log("Startup entry refresh failed", ex); }
+        }
+
+        // Checked regardless of RegisterHotKey's result: the shell intercepts PrintScreen
+        // for Snipping Tool BEFORE hotkey dispatch, so registration can "succeed" while
+        // the key never arrives (verified live 2026-08-11).
+        bool prtScnShadowed = settings.Hotkey.IsPrintScreen
+            && PrintScreenSetting.IsSnippingToolBoundToPrintScreen();
+        if (prtScnShadowed)
+            _tray.SetHotkeyState(false,
+                "Windows is routing PrintScreen to Snipping Tool. Open Settings to free it up for QuickSnip.");
+        else
+            _tray.SetHotkeyState(registered);
+    }
+
+    private void OnDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        Logger.Log("Unhandled UI exception", e.Exception);
+        _tray?.ShowWarning("QuickSnip hit an unexpected error; details are in quicksnip.log.");
+        e.Handled = true; // the tray app must survive
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        _hotkeys?.Dispose();
+        if (_ownsMutex)
+            _mutex?.ReleaseMutex();
+        base.OnExit(e);
+    }
+}

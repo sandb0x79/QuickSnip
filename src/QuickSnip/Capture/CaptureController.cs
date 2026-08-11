@@ -1,0 +1,122 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using Microsoft.Win32;
+using QuickSnip.Core;
+using QuickSnip.Interop;
+
+namespace QuickSnip.Capture;
+
+/// <summary>
+/// Orchestrates one capture end to end. A failed capture never crashes the tray app
+/// and never fails silently: every failure surfaces through CaptureWarning.
+/// </summary>
+public sealed class CaptureController
+{
+    private readonly AppSettings _settings;
+    private readonly CaptureHistory _history;
+    private bool _busy;
+
+    /// <summary>Raised with the saved file path after a successful capture.</summary>
+    public event Action<string>? CaptureSaved;
+
+    /// <summary>Raised with a user-facing message when something went wrong or degraded.</summary>
+    public event Action<string>? CaptureWarning;
+
+    public CaptureController(AppSettings settings, CaptureHistory history)
+    {
+        _settings = settings;
+        _history = history;
+    }
+
+    /// <summary>UI entry point (hotkey or tray click). Reentrant calls while capturing are ignored.</summary>
+    public async void StartCapture()
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        try
+        {
+            await RunAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("Capture failed", ex);
+            CaptureWarning?.Invoke($"Capture failed: {ex.Message}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>For the tray menu: waits for the menu to close so it isn't in the shot.</summary>
+    public async void StartCaptureAfterMenuCloses()
+    {
+        await Task.Delay(250);
+        StartCapture();
+    }
+
+    private async Task RunAsync()
+    {
+        List<FrozenScreen> frozen = ScreenFreezer.FreezeAll();
+        var session = new CaptureSession();
+
+        // A monitor being unplugged mid-selection invalidates all frozen coordinates.
+        EventHandler displayChanged = (_, _) => session.Cancel();
+        SystemEvents.DisplaySettingsChanged += displayChanged;
+        try
+        {
+            var windows = frozen.Select(f => new OverlayWindow(f, session)).ToList();
+            foreach (var w in windows)
+                w.Show();
+            var cursor = System.Windows.Forms.Cursor.Position;
+            var underCursor = windows.FirstOrDefault(w => w.ScreenBoundsPx.Contains(cursor)) ?? windows[0];
+            underCursor.Activate();
+
+            var result = await session.Result;
+            if (result is null)
+                return;
+
+            using var composed = ImageComposer.Compose(result.Source, result.CropPx, result.RedactionsPx);
+            var (path, usedFallback) = SaveWithFallback(composed);
+            _history.Add(path);
+
+            bool clipboardOk = ClipboardWriter.TrySet(composed, path);
+            if (usedFallback)
+                CaptureWarning?.Invoke($"Save folder was unavailable; saved to {path}");
+            if (!clipboardOk)
+                CaptureWarning?.Invoke($"Clipboard was busy; capture is saved at {path}");
+            CaptureSaved?.Invoke(path);
+        }
+        finally
+        {
+            SystemEvents.DisplaySettingsChanged -= displayChanged;
+            foreach (var f in frozen)
+                f.Image.Dispose();
+        }
+    }
+
+    private (string Path, bool UsedFallback) SaveWithFallback(Bitmap composed)
+    {
+        string folder = _settings.ResolveSaveFolder();
+        try
+        {
+            return (SaveTo(folder, composed), false);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log($"Save to '{folder}' failed, falling back to temp", ex);
+        }
+        string fallback = Path.Combine(Path.GetTempPath(), "QuickSnip");
+        return (SaveTo(fallback, composed), true);
+    }
+
+    private static string SaveTo(string folder, Bitmap composed)
+    {
+        Directory.CreateDirectory(folder);
+        string path = FileNaming.NextAvailablePath(folder, DateTime.Now, File.Exists);
+        composed.Save(path, ImageFormat.Png);
+        return path;
+    }
+}

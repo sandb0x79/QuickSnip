@@ -1,0 +1,49 @@
+using System.Drawing;
+
+namespace QuickSnip.Capture;
+
+/// <summary>What the overlay hands back on commit: the frozen source, the selection, and redactions relative to it.</summary>
+public sealed record OverlayResult(Bitmap Source, Rectangle CropPx, IReadOnlyList<Rectangle> RedactionsPx);
+
+/// <summary>
+/// Coordinates the per-monitor overlay windows for one capture. The first window where a drag
+/// starts claims the capture and the others close (selection is per-monitor in v1).
+/// </summary>
+public sealed class CaptureSession
+{
+    // Async continuations keep the controller's post-capture work (save, clipboard retries)
+    // out of the mouse-up/key handler that called Complete().
+    private readonly TaskCompletionSource<OverlayResult?> _tcs =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly List<OverlayWindow> _windows = new();
+    private bool _finished;
+
+    /// <summary>Completes with the overlay result, or null if the capture was cancelled.</summary>
+    public Task<OverlayResult?> Result => _tcs.Task;
+
+    public void Attach(OverlayWindow window) => _windows.Add(window);
+
+    public void ClaimActive(OverlayWindow active)
+    {
+        foreach (var w in _windows.Where(w => !ReferenceEquals(w, active)).ToList())
+        {
+            _windows.Remove(w);
+            w.CloseFromSession();
+        }
+    }
+
+    public void Cancel() => Finish(null);
+
+    public void Complete(OverlayResult result) => Finish(result);
+
+    private void Finish(OverlayResult? result)
+    {
+        if (_finished)
+            return;
+        _finished = true;
+        foreach (var w in _windows.ToList())
+            w.CloseFromSession();
+        _windows.Clear();
+        _tcs.TrySetResult(result);
+    }
+}

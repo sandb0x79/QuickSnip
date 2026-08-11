@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/QuickSnip/QuickSnip.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/QuickSnip.Core.Tests/QuickSnip.Core.Tests.csproj" />
+  </Folder>
+</Solution>

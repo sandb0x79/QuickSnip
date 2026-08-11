@@ -40,15 +40,15 @@ No separate Domain library; the app is too small to earn the split. Anything wit
 
 Runtime pieces:
 
-- **App lifetime:** no main window. Start, put an icon in the tray, register the hotkey on a hidden message-only window, wait. Single instance via named mutex; a second launch pings the first and exits.
-- **Tray:** `H.NotifyIcon.Wpf` (maintained NotifyIcon library), not hand-rolled `Shell_NotifyIcon`. Menu: Capture now, last 5 captures (thumbnail + timestamp, click re-copies), Open screenshots folder, Settings, Exit.
+- **App lifetime:** no main window. Start, put an icon in the tray, register the hotkey on a hidden message-only window, wait. Single instance via named mutex; a second launch shows a "already running" message and exits. (Amended at implementation: the design originally said the second instance pings the first; a message box is simpler and enough.)
+- **Tray:** WinForms `NotifyIcon` hosted in the WPF app, not hand-rolled `Shell_NotifyIcon`. (Amended at implementation: the design originally named `H.NotifyIcon.Wpf`, but WinForms is already referenced for `Screen` and `System.Drawing`, so the built-in NotifyIcon gets the same result with zero NuGet dependencies.) Menu: Capture now, last 5 captures (thumbnail + timestamp, click re-copies), Open screenshots folder, Settings, Exit.
 - **Settings:** JSON at `%APPDATA%\QuickSnip\settings.json`, loaded at startup, written on change. Holds hotkey, save folder, launch-at-startup.
 - **DPI:** app manifest declares PerMonitorV2 awareness. Non-negotiable for correct captures on mixed-DPI multi-monitor setups; this is the most common bug in home-built screenshot tools.
 
 ## Capture flow
 
 1. **Freeze.** On hotkey, immediately grab every monitor with `Graphics.CopyFromScreen`, one bitmap per screen. Everything after works on frozen pixels, so tooltips and menus cannot vanish mid-selection.
-2. **Overlay.** One borderless topmost full-screen window per monitor, each showing its frozen bitmap dimmed to about 60% with a crosshair cursor. Dragging draws the selection rect, rendered at full brightness inside so you see exactly what you get. Live pixel dimensions in a badge by the cursor. Esc cancels the whole capture with no side effects.
+2. **Overlay.** One borderless topmost full-screen window per monitor, each showing its frozen bitmap dimmed to about 60% with a crosshair cursor. Dragging draws the selection rect, rendered at full brightness inside so you see exactly what you get. Live pixel dimensions in a badge by the cursor. Esc cancels the whole capture with no side effects. Selection is per-monitor: the monitor where the drag starts claims the capture and the other overlays close (a cross-monitor selection would need bitmap stitching; deferred with the rest of the v2 ideas).
 3. **Redact (optional).** After mouse-up the selection locks and the overlay enters redact mode: drags inside the selection draw solid black rectangles, Ctrl+Z removes the last, Esc still cancels everything. Enter, or a small check button at the selection corner, commits. The no-redaction fast path is mouse-up then Enter.
 4. **Commit.** Core crops the frozen bitmap, burns the black boxes in (real pixel overwrite, nothing recoverable from the file), saves a PNG named like `QuickSnip 2026-08-11 14.32.05.png`. Default folder `Pictures\QuickSnip`, configurable.
 5. **Clipboard.** One `DataObject` carrying three formats at once: DIB bitmap (Claude desktop, VS Code, browsers), the saved file's full path as plain text (terminals), and `CF_HDROP` with the file itself (Explorer, email attach). The paste target picks the format it understands.
