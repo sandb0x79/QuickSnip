@@ -25,13 +25,13 @@ dotnet run --project tests/QuickSnip.Core.Tests
 
 ## Distribution
 
-Single self-contained exe (about 72 MB, no .NET install required):
+Single self-contained exe (about 78 MB, no .NET install required):
 
 ```
 dotnet publish src/QuickSnip -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-Copy `src/QuickSnip/bin/Release/net10.0-windows/win-x64/publish/QuickSnip.exe` to a stable location (e.g. `%LOCALAPPDATA%\Programs\QuickSnip`) and run it from there; running it from the publish folder locks the exe and breaks the next publish.
+Copy `src/QuickSnip/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish/QuickSnip.exe` to a stable location (e.g. `%LOCALAPPDATA%\Programs\QuickSnip`) and run it from there; running it from the publish folder locks the exe and breaks the next publish.
 
 ## Usage
 
