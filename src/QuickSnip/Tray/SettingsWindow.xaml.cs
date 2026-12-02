@@ -1,5 +1,10 @@
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using QuickSnip.Core;
 using QuickSnip.Interop;
@@ -22,6 +27,9 @@ public partial class SettingsWindow : Window
         _mouseTrigger = mouseTrigger;
         _tray = tray;
         InitializeComponent();
+        ApplyContrastBrushes();
+        SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
+        Closed += (_, _) => SystemParameters.StaticPropertyChanged -= SystemParameters_StaticPropertyChanged;
         HotkeyBox.Text = settings.HotkeyDisplay;
         // Derived, not the persisted display string: a hand-edited json with a null or
         // empty MouseDisplay must not blank the box (or throw) for an active trigger.
@@ -78,8 +86,7 @@ public partial class SettingsWindow : Window
         bool standalone = key is Key.Snapshot or Key.Pause or (>= Key.F13 and <= Key.F24);
         if (mods == 0 && !standalone)
         {
-            HotkeyError.Text = "Add a modifier (Ctrl, Shift, Alt) for ordinary keys; a bare key would stop working in every app.";
-            HotkeyError.Visibility = Visibility.Visible;
+            ShowError(HotkeyError, "Add a modifier (Ctrl, Shift, Alt) for ordinary keys; a bare key would stop working in every app.");
             return;
         }
 
@@ -104,9 +111,8 @@ public partial class SettingsWindow : Window
         }
         else
         {
-            HotkeyError.Text =
-                $"Could not register {candidate.Display}; another app owns it. Keeping {_settings.HotkeyDisplay}.";
-            HotkeyError.Visibility = Visibility.Visible;
+            ShowError(HotkeyError,
+                $"Could not register {candidate.Display}; another app owns it. Keeping {_settings.HotkeyDisplay}.");
             bool restored = _hotkeys.Register(_settings.Hotkey);
             _tray.SetHotkeyState(restored);
         }
@@ -138,8 +144,7 @@ public partial class SettingsWindow : Window
         // feature's whole point, so those may go modifier-free at the user's choice.
         if (button == MouseTriggerButton.Middle && mods == 0)
         {
-            MouseError.Text = "Add a modifier (Ctrl, Shift, Alt) for the middle button; bare middle-click is used for paste and tab handling in most apps.";
-            MouseError.Visibility = Visibility.Visible;
+            ShowError(MouseError, "Add a modifier (Ctrl, Shift, Alt) for the middle button; bare middle-click is used for paste and tab handling in most apps.");
             return;
         }
 
@@ -154,8 +159,7 @@ public partial class SettingsWindow : Window
         }
         else
         {
-            MouseError.Text = "Could not install the mouse hook; the trigger is inactive. Details are in quicksnip.log.";
-            MouseError.Visibility = Visibility.Visible;
+            ShowError(MouseError, "Could not install the mouse hook; the trigger is inactive. Details are in quicksnip.log.");
         }
     }
 
@@ -240,7 +244,57 @@ public partial class SettingsWindow : Window
     private void UpdatePrintScreenPanel()
     {
         bool show = _settings.Hotkey.IsPrintScreen && PrintScreenSetting.IsSnippingToolBoundToPrintScreen();
+        bool wasShown = PrintScreenPanel.Visibility == Visibility.Visible;
         PrintScreenPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show && !wasShown && !_initializing)
+            AnnounceLiveRegion(PrintScreenNotice);
+    }
+
+    /// <summary>Shows an inline error and tells screen readers about it; a visibility flip alone is silent.</summary>
+    private void ShowError(TextBlock target, string message)
+    {
+        target.Text = message;
+        target.Visibility = Visibility.Visible;
+        AnnounceLiveRegion(target);
+    }
+
+    private void AnnounceLiveRegion(UIElement element)
+    {
+        // Deferred until after layout: a just-uncollapsed element has no live automation peer yet.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            var peer = UIElementAutomationPeer.FromElement(element)
+                       ?? UIElementAutomationPeer.CreatePeerForElement(element);
+            peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        });
+    }
+
+    private void SystemParameters_StaticPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.HighContrast))
+            ApplyContrastBrushes();
+    }
+
+    /// <summary>
+    /// Fixed colors become unreadable under a high contrast theme, so the brush keys switch to
+    /// the theme's system colors there. Errors use the hotlight color to stay distinct from text.
+    /// </summary>
+    private void ApplyContrastBrushes()
+    {
+        if (SystemParameters.HighContrast)
+        {
+            Resources["ErrorBrush"] = SystemColors.HotTrackBrush;
+            Resources["NoticeBackgroundBrush"] = SystemColors.WindowBrush;
+            Resources["NoticeBorderBrush"] = SystemColors.WindowTextBrush;
+            Resources["NoticeTextBrush"] = SystemColors.WindowTextBrush;
+        }
+        else
+        {
+            Resources["ErrorBrush"] = new SolidColorBrush(Color.FromRgb(0xC0, 0x39, 0x2B));
+            Resources["NoticeBackgroundBrush"] = new SolidColorBrush(Color.FromRgb(0xFF, 0xF4, 0xE5));
+            Resources["NoticeBorderBrush"] = new SolidColorBrush(Color.FromRgb(0xE0, 0xA0, 0x30));
+            Resources["NoticeTextBrush"] = Brushes.Black;
+        }
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
