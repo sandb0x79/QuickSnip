@@ -18,8 +18,8 @@ public sealed class TrayIconController : IDisposable
     private readonly CaptureController _controller;
     private readonly HotkeyManager _hotkeys;
     private readonly MouseTriggerHook _mouseTrigger;
-    private readonly Icon _normalIcon = IconFactory.Create(Color.FromArgb(45, 125, 255));
-    private readonly Icon _warnIcon = IconFactory.Create(Color.FromArgb(217, 72, 52));
+    private readonly Icon _normalIcon = IconFactory.Create(warning: false);
+    private readonly Icon _warnIcon = IconFactory.Create(warning: true);
     private SettingsWindow? _settingsWindow;
 
     public TrayIconController(AppSettings settings, CaptureHistory history,
@@ -117,7 +117,7 @@ public sealed class TrayIconController : IDisposable
         {
             using var img = Image.FromFile(path);
             using var bmp = new Bitmap(img);
-            if (!ClipboardWriter.TrySet(bmp, path))
+            if (!ClipboardWriter.TrySet(bmp, path, _settings.PathStyle))
                 ShowWarning("Clipboard was busy; try again.");
         }
         catch (Exception ex)

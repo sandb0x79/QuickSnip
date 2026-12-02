@@ -39,6 +39,12 @@ public partial class SettingsWindow : Window
         FolderBox.Text = settings.ResolveSaveFolder();
         FileNamePreview.Text = $"Files: {FileNaming.BaseName(DateTime.Now)}.png";
         StartupCheck.IsChecked = settings.LaunchAtStartup;
+        PathStyleBox.SelectedIndex = settings.PathStyle == PathStyle.Wsl ? 1 : 0;
+        int cap = settings.EffectiveLongEdgeCap;
+        SizeCapCheck.IsChecked = cap > 0;
+        SizeCapBox.Text = (cap > 0 ? cap : AppSettings.SuggestedLongEdgeCap).ToString();
+        SizeCapBox.IsEnabled = cap > 0;
+        AutoRedactCheck.IsChecked = settings.AutoRedactSecrets;
         UpdatePrintScreenPanel();
         _initializing = false;
 
@@ -214,6 +220,40 @@ public partial class SettingsWindow : Window
         if (_settings.SaveFolder.Length == 0 && text == _settings.ResolveSaveFolder())
             return;
         _settings.SaveFolder = text;
+        SettingsStore.Save(_settings);
+    }
+
+    private void PathStyleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing)
+            return;
+        _settings.PathStyle = PathStyleBox.SelectedIndex == 1 ? PathStyle.Wsl : PathStyle.Windows;
+        SettingsStore.Save(_settings);
+    }
+
+    private void SizeCap_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+            return;
+        bool on = SizeCapCheck.IsChecked == true;
+        SizeCapBox.IsEnabled = on;
+        int cap = 0;
+        if (on)
+        {
+            // Unparseable or tiny input snaps to something sane and shows what was applied.
+            cap = int.TryParse(SizeCapBox.Text.Trim(), out int typed) ? typed : AppSettings.SuggestedLongEdgeCap;
+            cap = Math.Clamp(cap, AppSettings.MinLongEdgeCap, 20000);
+            SizeCapBox.Text = cap.ToString();
+        }
+        _settings.MaxLongEdgePx = cap;
+        SettingsStore.Save(_settings);
+    }
+
+    private void AutoRedactCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+            return;
+        _settings.AutoRedactSecrets = AutoRedactCheck.IsChecked == true;
         SettingsStore.Save(_settings);
     }
 

@@ -20,6 +20,28 @@ public class AppSettings
 
     public bool LaunchAtStartup { get; set; }
 
+    /// <summary>PathStyle as an int; anything unknown reads as Windows.</summary>
+    public int ClipboardPathStyle { get; set; }
+
+    /// <summary>Longest-side cap in pixels for saved and copied captures; 0 means off.</summary>
+    public int MaxLongEdgePx { get; set; }
+
+    public bool AutoRedactSecrets { get; set; } = true;
+
+    public const int MinLongEdgeCap = 256;
+    public const int SuggestedLongEdgeCap = 1568;
+
+    [JsonIgnore]
+    public PathStyle PathStyle
+    {
+        get => ClipboardPathStyle == (int)PathStyle.Wsl ? PathStyle.Wsl : PathStyle.Windows;
+        set => ClipboardPathStyle = (int)value;
+    }
+
+    /// <summary>The cap actually applied: hand-edited negative or tiny values read as off or the minimum.</summary>
+    [JsonIgnore]
+    public int EffectiveLongEdgeCap => MaxLongEdgePx <= 0 ? 0 : Math.Max(MaxLongEdgePx, MinLongEdgeCap);
+
     [JsonIgnore]
     public HotkeyDescriptor Hotkey
     {

@@ -2,8 +2,9 @@ using System.Drawing;
 
 namespace QuickSnip.Capture;
 
-/// <summary>What the overlay hands back on commit: the frozen source, the selection, and redactions relative to it.</summary>
-public sealed record OverlayResult(Bitmap Source, Rectangle CropPx, IReadOnlyList<Rectangle> RedactionsPx);
+/// <summary>What the overlay hands back on commit: the frozen source, the selection, and marks relative to it.</summary>
+public sealed record OverlayResult(Bitmap Source, Rectangle CropPx, IReadOnlyList<QuickSnip.Core.Annotation> Annotations,
+                                   string? Warning = null);
 
 /// <summary>
 /// Coordinates the per-monitor overlay windows for one capture. The first window where a drag
@@ -29,6 +30,28 @@ public sealed class CaptureSession
         {
             _windows.Remove(w);
             w.CloseFromSession();
+        }
+    }
+
+    /// <summary>
+    /// F pressed: the monitor under the cursor takes the whole-screen capture, whichever overlay
+    /// had keyboard focus. Falls back to the overlay that got the key.
+    /// </summary>
+    public void SelectFullScreenUnderCursor(OverlayWindow fallback)
+    {
+        var cursor = System.Windows.Forms.Cursor.Position;
+        var target = _windows.FirstOrDefault(w => w.ScreenBoundsPx.Contains(cursor)) ?? fallback;
+        target.SelectWholeMonitor();
+        if (ReferenceEquals(target, fallback))
+            return;
+        // The claim just closed the overlay that had keyboard focus. Without moving focus to the
+        // target, Enter and Esc would land in whatever app is underneath.
+        target.Activate();
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(target).Handle;
+        if (!QuickSnip.Interop.ForegroundActivator.EnsureForeground(hwnd))
+        {
+            QuickSnip.Core.Logger.Log("Full-screen overlay could not take foreground; capture cancelled.");
+            Cancel();
         }
     }
 

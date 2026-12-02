@@ -60,6 +60,8 @@ public sealed class CaptureController
     private async Task RunAsync()
     {
         List<FrozenScreen> frozen = ScreenFreezer.FreezeAll();
+        // Enumerated now, before the overlays exist: they would be the topmost window everywhere.
+        var options = new OverlayOptions(WindowEnumerator.Snapshot(), _settings.AutoRedactSecrets);
         var session = new CaptureSession();
 
         // A monitor being unplugged mid-selection invalidates all frozen coordinates.
@@ -67,7 +69,7 @@ public sealed class CaptureController
         SystemEvents.DisplaySettingsChanged += displayChanged;
         try
         {
-            var windows = frozen.Select(f => new OverlayWindow(f, session)).ToList();
+            var windows = frozen.Select(f => new OverlayWindow(f, session, options)).ToList();
             foreach (var w in windows)
                 w.Show();
             var cursor = System.Windows.Forms.Cursor.Position;
@@ -89,15 +91,21 @@ public sealed class CaptureController
             if (result is null)
                 return;
 
-            using var composed = ImageComposer.Compose(result.Source, result.CropPx, result.RedactionsPx);
+            using var full = ImageComposer.Compose(result.Source, result.CropPx, result.Annotations);
+            // Scaled after composition: redactions are already burned in, and the saved PNG
+            // and the clipboard image stay the same picture.
+            using var scaled = ImageComposer.Downscale(full, _settings.EffectiveLongEdgeCap);
+            var composed = scaled ?? full;
             var (path, usedFallback) = SaveWithFallback(composed);
             _history.Add(path);
 
-            bool clipboardOk = ClipboardWriter.TrySet(composed, path);
+            bool clipboardOk = ClipboardWriter.TrySet(composed, path, _settings.PathStyle);
             if (usedFallback)
                 CaptureWarning?.Invoke($"Save folder was unavailable; saved to {path}");
             if (!clipboardOk)
                 CaptureWarning?.Invoke($"Clipboard was busy; capture is saved at {path}");
+            if (result.Warning is not null)
+                CaptureWarning?.Invoke(result.Warning);
             CaptureSaved?.Invoke(path);
         }
         finally

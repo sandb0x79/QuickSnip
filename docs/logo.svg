@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+  <title>QuickSnip</title>
+  <!-- Master artwork. src/QuickSnip/Core/LogoRenderer.cs draws the same shapes on the same 32-unit grid. -->
+  <rect x="1" y="1" width="30" height="30" rx="7" fill="#1E2229" stroke="#5A6270" stroke-width="0.25"/>
+  <g fill="none" stroke="#FFC857" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7.5 12V7.5H12"/>
+    <path d="M20 7.5h4.5V12"/>
+    <path d="M24.5 20v4.5H20"/>
+    <path d="M12 24.5H7.5V20"/>
+  </g>
+  <rect x="10.5" y="13" width="11" height="6" rx="1" fill="#000000"/>
+  <rect x="10.5" y="13" width="11" height="6" rx="1" fill="none" stroke="#FFC857" stroke-width="1" stroke-dasharray="2 1.2"/>
+</svg>

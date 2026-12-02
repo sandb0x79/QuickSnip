@@ -12,6 +12,15 @@ void Check(string name, bool condition)
     else { failed++; Console.WriteLine($"* FAIL  {name}"); }
 }
 
+// Asset generator mode: regenerates the exe icon from LogoRenderer (see README, "Logo").
+if (args.Length == 2 && args[0] == "--write-icon")
+{
+    using var icoFile = File.Create(args[1]);
+    LogoRenderer.WriteIco(icoFile, LogoRenderer.IcoSizes);
+    Console.WriteLine($"Wrote {args[1]}");
+    return;
+}
+
 Console.WriteLine("SelectionMath");
 {
     var r = SelectionMath.FromDrag(new Point(10, 10), new Point(50, 40));
@@ -164,6 +173,183 @@ Console.WriteLine("Mouse trigger display");
         == "Ctrl+Shift+MiddleClick");
     Check("none renders empty", MouseTriggerDescriptor.BuildDisplay(0, MouseTriggerButton.None) == "");
     Check("None descriptor is disabled", !MouseTriggerDescriptor.None.IsEnabled);
+}
+
+Console.WriteLine("PathFormatter");
+{
+    Check("windows path without spaces is bare",
+        PathFormatter.ForClipboard(@"C:\x\a.png", PathStyle.Windows) == @"C:\x\a.png");
+    Check("windows path with spaces is double-quoted",
+        PathFormatter.ForClipboard(@"C:\x y\a.png", PathStyle.Windows) == "\"C:\\x y\\a.png\"");
+    Check("wsl maps drive and slashes",
+        PathFormatter.ForClipboard(@"D:\Pics\a.png", PathStyle.Wsl) == "/mnt/d/Pics/a.png");
+    Check("wsl path with spaces is single-quoted",
+        PathFormatter.ForClipboard(@"C:\Users\g\Pictures\QuickSnip\QuickSnip 2026-12-02 10.00.00.png", PathStyle.Wsl)
+        == "'/mnt/c/Users/g/Pictures/QuickSnip/QuickSnip 2026-12-02 10.00.00.png'");
+    Check("wsl escapes embedded single quote",
+        PathFormatter.ForClipboard(@"C:\it's\a.png", PathStyle.Wsl) == @"'/mnt/c/it'\''s/a.png'");
+    Check("wsl falls back to windows form for UNC",
+        PathFormatter.ForClipboard(@"\\server\share\a b.png", PathStyle.Wsl) == "\"\\\\server\\share\\a b.png\"");
+}
+
+Console.WriteLine("Downscale");
+{
+    using var wide = new Bitmap(4000, 1000, PixelFormat.Format24bppRgb);
+    using var scaled = ImageComposer.Downscale(wide, 1568);
+    Check("long side capped", scaled is not null && scaled.Width == 1568);
+    Check("aspect ratio kept", scaled is not null && scaled.Height == 392);
+    Check("cap off returns null", ImageComposer.Downscale(wide, 0) is null);
+    Check("already within cap returns null", ImageComposer.Downscale(wide, 4000) is null);
+
+    var s = new AppSettings { MaxLongEdgePx = 10 };
+    Check("tiny cap reads as minimum", s.EffectiveLongEdgeCap == AppSettings.MinLongEdgeCap);
+    s.MaxLongEdgePx = -5;
+    Check("negative cap reads as off", s.EffectiveLongEdgeCap == 0);
+    s.ClipboardPathStyle = 99;
+    Check("unknown path style reads as windows", s.PathStyle == PathStyle.Windows);
+    Check("auto redact defaults on", new AppSettings().AutoRedactSecrets);
+}
+
+Console.WriteLine("Annotations");
+{
+    using var white = new Bitmap(20, 20, PixelFormat.Format32bppRgb);
+    using (var g = Graphics.FromImage(white)) g.Clear(Color.White);
+
+    // Highlight drawn AFTER the redaction in the list must still not tint the redaction.
+    var marks = new List<Annotation>
+    {
+        Annotation.Redaction(new Rectangle(2, 2, 6, 6)),
+        Annotation.Highlight(new Rectangle(0, 0, 10, 10)),
+    };
+    using var burned = ImageComposer.Compose(white, new Rectangle(0, 0, 20, 20), marks);
+    Check("redaction stays pure black under a later highlight", burned.GetPixel(4, 4).ToArgb() == Color.Black.ToArgb());
+    var hl = burned.GetPixel(9, 9);
+    Check("highlight tints toward yellow", hl.R > 200 && hl.G > 200 && hl.B < 200);
+    Check("outside marks untouched", burned.GetPixel(15, 15).ToArgb() == Color.White.ToArgb());
+
+    using var arrowed = ImageComposer.Compose(white, new Rectangle(0, 0, 20, 20),
+        new List<Annotation> { new(AnnotationKind.Arrow, new Point(1, 10), new Point(19, 10)) });
+    var mid = arrowed.GetPixel(8, 10);
+    Check("arrow shaft is red", mid.R > 200 && mid.G < 100 && mid.B < 100);
+
+    var (shaftEnd, tip, left, right) = ArrowGeometry.Compute(new PointF(0, 0), new PointF(100, 0));
+    Check("arrow tip is the end point", tip == new PointF(100, 0));
+    Check("arrow head length is 4.5x stroke", Math.Abs(shaftEnd.X - (100 - ArrowGeometry.StrokePx * 4.5f)) < 0.01f);
+    Check("arrow head is symmetric", Math.Abs(left.Y + right.Y) < 0.01f && left.X == right.X);
+    var (_, shortTip, _, _) = ArrowGeometry.Compute(new PointF(0, 0), new PointF(5, 0));
+    Check("short arrow head fits inside it", shortTip == new PointF(5, 0));
+    var (zs, zt, _, _) = ArrowGeometry.Compute(new PointF(3, 3), new PointF(3, 3));
+    Check("zero-length arrow does not throw", zs == zt);
+}
+
+Console.WriteLine("WindowPicker");
+{
+    var monitor = new Rectangle(0, 0, 1920, 1080);
+    var zOrder = new List<Rectangle>
+    {
+        new(100, 100, 300, 200),   // topmost, small
+        new(0, 0, 1000, 800),      // behind it
+        new(1800, 500, 400, 300),  // spans off the monitor's right edge
+    };
+    Check("topmost window wins", WindowPicker.HitTest(zOrder, new Point(150, 150), monitor) == zOrder[0]);
+    Check("lower window when topmost misses", WindowPicker.HitTest(zOrder, new Point(900, 700), monitor) == zOrder[1]);
+    Check("nothing under point is empty", WindowPicker.HitTest(zOrder, new Point(1500, 1000), monitor).IsEmpty);
+    Check("window clipped to monitor",
+        WindowPicker.HitTest(zOrder, new Point(1850, 600), monitor) == new Rectangle(1800, 500, 120, 300));
+}
+
+Console.WriteLine("SecretScanner");
+{
+    // Words laid out 100 px apart so a box's X tells which word it covers.
+    OcrLine Line(params string[] words) =>
+        new(words.Select((w, i) => new OcrWord(w, new Rectangle(i * 100, 0, 90, 20))).ToList());
+    List<Rectangle> Scan(params string[] words) => SecretScanner.Scan(new[] { Line(words) });
+    bool Covers(List<Rectangle> boxes, int wordIndex) => boxes.Any(b => b.Contains(wordIndex * 100 + 45, 10));
+
+    Check("email boxed", Covers(Scan("contact", "gregg@example.com"), 1));
+    Check("ipv4 boxed", Covers(Scan("host", "192.168.1.30"), 1));
+    Check("out-of-range dotted quad ignored", Scan("ver", "10.0.19041.0").Count == 0);
+    Check("anthropic key boxed", Covers(Scan("sk-ant-api03-AbCdEfGhIjKlMnOpQrSt"), 0));
+    Check("github token boxed", Covers(Scan("ghp_ABCDEFGHIJKLMNOPQRSTuvwx1234"), 0));
+    Check("aws key id boxed", Covers(Scan("AKIAIOSFODNN7EXAMPLE"), 0));
+    Check("jwt boxed", Covers(Scan("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dozjgNryP4J3jVmNHl0w5N"), 0));
+
+    var bearer = Scan("Authorization:", "Bearer", "abcdef0123456789ABCDEF");
+    Check("bearer value boxed", Covers(bearer, 2));
+    Check("bearer keyword left visible", !Covers(bearer, 0));
+
+    var split = Scan("Password", "=", "hunter2x");
+    Check("split key=value boxes the value", Covers(split, 2));
+    Check("split key=value leaves the key", !Covers(split, 0));
+    Check("joined key=value word boxed", Covers(Scan("DB_PASSWORD=s3cretValue"), 0));
+    Check("connection string account key boxed",
+        Covers(Scan("AccountName=x;AccountKey=Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MGFiY2RlZg=="), 0));
+    Check("numeric usage counter not boxed", Scan("Tokens:", "1,234").Count == 0);
+    Check("numeric password boxed", Covers(Scan("Password:", "12345678"), 1));
+    Check("PIN boxed", Covers(Scan("PIN=4821"), 0));
+    Check("word containing pin not boxed", Scan("Pinned:", "yes", "Spinning:", "true").Count == 0);
+    Check("basic auth value boxed", Covers(Scan("Authorization:", "Basic", "dXNlcjpwYXNzd29yZDEyMw=="), 2));
+    Check("basic plus a plain word not boxed", Scan("Basic", "Configuration").Count == 0);
+    var longLine = Enumerable.Repeat("aaaa.aaaa.aaaa", 400).ToArray();
+    Check("very long line scans without throwing", Scan(longLine) is not null);
+
+    Check("high-entropy token boxed", Covers(Scan("key", "Q7x9Lm2Pz8Rt4Vb6Nc1Kd5Fg3Hj0Ws8Yq"), 1));
+    Check("guid not boxed", Scan("tenant", "3f2504e0-4f89-11d3-9a0c-0305e82c3301").Count == 0);
+    Check("url path not boxed", !SecretScanner.LooksLikeSecretToken("/docs/plans/2026-12-02-v2-features-design"));
+    Check("long plain word not boxed", Scan("supercalifragilisticexpialidociousness").Count == 0);
+    Check("ordinary sentence not boxed", Scan("The", "build", "passed", "in", "4.68", "seconds").Count == 0);
+    Check("boxes are padded", Scan("a@b.co")[0] == new Rectangle(-SecretScanner.PaddingPx, -SecretScanner.PaddingPx,
+        90 + 2 * SecretScanner.PaddingPx, 20 + 2 * SecretScanner.PaddingPx));
+}
+
+Console.WriteLine("LogoRenderer");
+{
+    using var logo = LogoRenderer.Render(32);
+    Check("logo corner is transparent", logo.GetPixel(0, 0).A == 0);
+    Check("logo tile is graphite", logo.GetPixel(16, 3).ToArgb() == LogoRenderer.Graphite.ToArgb());
+    Check("logo bar center is black", logo.GetPixel(16, 16).ToArgb() == Color.Black.ToArgb());
+    using var warn = LogoRenderer.Render(32, warning: true);
+    Check("warning tile is red", warn.GetPixel(16, 3).ToArgb() == LogoRenderer.WarningTile.ToArgb());
+
+    using var ms = new MemoryStream();
+    LogoRenderer.WriteIco(ms, LogoRenderer.IcoSizes);
+    var bytes = ms.ToArray();
+    Check("ico header type is icon", BitConverter.ToUInt16(bytes, 2) == 1);
+    Check("ico has every size", BitConverter.ToUInt16(bytes, 4) == LogoRenderer.IcoSizes.Length);
+    int lastEntry = 6 + 16 * (LogoRenderer.IcoSizes.Length - 1);
+    Check("256 px entry is written as 0", bytes[lastEntry] == 0);
+    int lastOffset = BitConverter.ToInt32(bytes, lastEntry + 12);
+    int lastLength = BitConverter.ToInt32(bytes, lastEntry + 8);
+    Check("ico entries end exactly at end of file", lastOffset + lastLength == bytes.Length);
+    Check("ico entry data is png", bytes[lastOffset + 1] == (byte)'P' && bytes[lastOffset + 2] == (byte)'N');
+}
+
+Console.WriteLine("SecretDetector (Windows OCR, end to end)");
+{
+    // Exercises the real OCR adapter: crop copy, scaling, BGRA buffer, coordinate mapping back.
+    if (Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages() is null)
+    {
+        Console.WriteLine("  SKIP  no Windows OCR language installed");
+    }
+    else
+    {
+        using var page = new Bitmap(900, 200, PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(page))
+        using (var font = new Font("Consolas", 14f, GraphicsUnit.Pixel))
+        {
+            g.Clear(Color.White);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            g.DrawString("DB_HOST=localhost", font, Brushes.Black, 120, 60);
+            g.DrawString("DB_PASSWORD=Tr0ub4dor3xyz", font, Brushes.Black, 120, 90);
+        }
+        // Crop offset from the page origin, so the mapping back to page pixels is really tested.
+        var crop = new Rectangle(100, 40, 500, 100);
+        var found = QuickSnip.Capture.SecretDetector.DetectAsync(page, crop).GetAwaiter().GetResult();
+        Check("ocr scan ran", found is not null);
+        var boxes = found ?? new List<Rectangle>();
+        Check("ocr boxed exactly the password line", boxes.Count == 1);
+        Check("ocr box sits on the password line in page pixels",
+            boxes.Count == 1 && boxes[0].Top >= 80 && boxes[0].Top <= 95 && boxes[0].Left >= 110 && boxes[0].Left < 200);    }
 }
 
 Console.WriteLine();

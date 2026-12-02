@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>QuickSnip</RootNamespace>
     <AssemblyName>QuickSnip</AssemblyName>
     <Nullable>enable</Nullable>
@@ -11,6 +11,8 @@
     <!-- WinForms is referenced for Screen (monitor enumeration), NotifyIcon (tray), and System.Drawing capture. -->
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Generated from Core/LogoRenderer.cs; regenerate with the harness's write-icon mode (README, "Logo"). -->
+    <ApplicationIcon>Assets\QuickSnip.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- WinForms turns on implicit global usings for System.Windows.Forms and System.Drawing,

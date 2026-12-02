@@ -104,6 +104,45 @@
             </StackPanel>
         </GroupBox>
 
+        <GroupBox Header="Clipboard" Padding="10" Margin="0,10,0,0">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Label Content="_Path text:" Target="{Binding ElementName=PathStyleBox}" Padding="0,0,8,0"
+                           VerticalAlignment="Center"/>
+                    <ComboBox x:Name="PathStyleBox" Width="230"
+                              AutomationProperties.Name="Path text format"
+                              SelectionChanged="PathStyleBox_SelectionChanged">
+                        <ComboBoxItem Content="Windows (C:\...)"/>
+                        <ComboBoxItem Content="WSL (/mnt/c/...)"/>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <CheckBox x:Name="SizeCapCheck" Content="_Shrink captures to at most"
+                              VerticalAlignment="Center"
+                              Checked="SizeCap_Changed" Unchecked="SizeCap_Changed"/>
+                    <TextBox x:Name="SizeCapBox" Width="60" Margin="6,0,4,0" Height="24"
+                             VerticalContentAlignment="Center"
+                             AutomationProperties.Name="Maximum longest side in pixels"
+                             LostFocus="SizeCap_Changed"/>
+                    <TextBlock Text="px on the longest side" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Text="Shrinking keeps AI tools from downscaling large captures themselves. The saved file and the copied image are the same."
+                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                           FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </GroupBox>
+
+        <GroupBox Header="Redaction" Padding="10" Margin="0,10,0,0">
+            <StackPanel>
+                <CheckBox x:Name="AutoRedactCheck"
+                          Content="_Automatically black out secrets found in captures"
+                          Checked="AutoRedactCheck_Changed" Unchecked="AutoRedactCheck_Changed"/>
+                <TextBlock Text="Reads the capture's text on this PC (Windows OCR, nothing is uploaded) and boxes keys, tokens, passwords, emails and IP addresses. Best effort: always look before you share."
+                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                           FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </GroupBox>
+
         <GroupBox Header="Startup" Padding="10" Margin="0,10,0,0">
             <CheckBox x:Name="StartupCheck"
                       Content="_Launch QuickSnip when Windows starts"

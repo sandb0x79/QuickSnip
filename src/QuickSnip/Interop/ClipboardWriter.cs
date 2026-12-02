@@ -20,11 +20,11 @@ public static class ClipboardWriter
     private const int Attempts = 3;
     private const int RetryDelayMs = 100;
 
-    public static bool TrySet(Bitmap image, string filePath)
+    public static bool TrySet(Bitmap image, string filePath, PathStyle pathStyle)
     {
         var data = new DataObject();
         data.SetImage(ImageInterop.ToBitmapSource(image));
-        data.SetText(QuoteIfNeeded(filePath));
+        data.SetText(PathFormatter.ForClipboard(filePath, pathStyle));
         data.SetFileDropList(new StringCollection { filePath });
 
         // Another process can hold the clipboard open; retry briefly before giving up.
@@ -43,8 +43,4 @@ public static class ClipboardWriter
         }
         return false;
     }
-
-    /// <summary>Terminals need quotes around paths with spaces; drag-drop quotes them the same way.</summary>
-    public static string QuoteIfNeeded(string path) =>
-        path.Contains(' ') ? $"\"{path}\"" : path;
 }

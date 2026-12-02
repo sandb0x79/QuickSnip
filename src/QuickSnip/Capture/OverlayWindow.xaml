@@ -9,6 +9,21 @@
         WindowStartupLocation="Manual"
         Background="Black"
         Cursor="Cross">
+    <Window.Resources>
+        <Style x:Key="ToolButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Arrow"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#E6222222"/>
+            <Setter Property="BorderBrush" Value="#99FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+    </Window.Resources>
     <!-- Background is load-bearing: a null-background Panel is invisible to hit testing,
          which silently kills every mouse handler attached here. -->
     <Grid x:Name="RootGrid" Background="Transparent">
@@ -17,13 +32,22 @@
                RenderOptions.BitmapScalingMode="NearestNeighbor"
                IsHitTestVisible="False"/>
         <Path x:Name="DimPath" Fill="#59000000" IsHitTestVisible="False"/>
+        <!-- ZIndex bands: 0 frames, 1 highlights, 2 arrows, 3 redactions (the burn order), 10 chrome. -->
         <Canvas x:Name="OverlayCanvas">
+            <Rectangle x:Name="HoverBorder"
+                       Stroke="#FF2D7DFF"
+                       StrokeThickness="2"
+                       StrokeDashArray="4 2"
+                       Fill="#142D7DFF"
+                       Visibility="Collapsed"
+                       IsHitTestVisible="False"/>
             <Rectangle x:Name="SelectionBorder"
                        Stroke="#FF2D7DFF"
                        StrokeThickness="1.5"
                        Visibility="Collapsed"
                        IsHitTestVisible="False"/>
             <Border x:Name="SizeBadge"
+                    Panel.ZIndex="10"
                     Background="#D9111111"
                     CornerRadius="3"
                     Padding="7,3"
@@ -31,31 +55,54 @@
                     IsHitTestVisible="False">
                 <TextBlock x:Name="SizeText" Foreground="White" FontSize="12" FontFamily="Segoe UI"/>
             </Border>
+            <Border x:Name="IdleHint"
+                    Panel.ZIndex="10"
+                    Background="#D9111111"
+                    CornerRadius="3"
+                    Padding="9,4"
+                    IsHitTestVisible="False">
+                <TextBlock Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                           Text="Drag a region  ·  Click a window  ·  F full screen  ·  Esc cancel"/>
+            </Border>
             <Border x:Name="HintBadge"
+                    Panel.ZIndex="10"
                     Background="#D9111111"
                     CornerRadius="3"
                     Padding="9,4"
                     Visibility="Collapsed"
                     IsHitTestVisible="False">
-                <TextBlock x:Name="HintText"
-                           Foreground="White"
-                           FontSize="12"
-                           FontFamily="Segoe UI"
-                           Text="Drag to redact  ·  Enter to copy  ·  Ctrl+Z undo  ·  Esc cancel"/>
+                <StackPanel>
+                    <TextBlock Foreground="White" FontSize="12" FontFamily="Segoe UI"
+                               Text="R redact  ·  A arrow  ·  H highlight  ·  Click a box to remove  ·  Ctrl+Z undo  ·  Enter copy  ·  Esc cancel"/>
+                    <TextBlock x:Name="StatusText" Foreground="#FFFFC857" FontSize="12" FontFamily="Segoe UI"
+                               Margin="0,2,0,0" Visibility="Collapsed"/>
+                </StackPanel>
             </Border>
-            <Button x:Name="CommitButton"
-                    Width="30"
-                    Height="30"
-                    Visibility="Collapsed"
-                    Click="CommitButton_Click"
-                    Cursor="Arrow"
-                    FontSize="15"
-                    FontWeight="Bold"
-                    Foreground="White"
-                    Background="#FF2D7DFF"
-                    BorderBrush="White"
-                    BorderThickness="1"
-                    Content="✓"/>
+            <StackPanel x:Name="Toolbar"
+                        Panel.ZIndex="10"
+                        Orientation="Horizontal"
+                        Visibility="Collapsed">
+                <Button x:Name="RedactToolButton" Style="{StaticResource ToolButton}" Content="Redact (R)"
+                        AutomationProperties.Name="Redact tool" Click="RedactToolButton_Click"/>
+                <Button x:Name="ArrowToolButton" Style="{StaticResource ToolButton}" Content="Arrow (A)"
+                        AutomationProperties.Name="Arrow tool" Click="ArrowToolButton_Click"/>
+                <Button x:Name="HighlightToolButton" Style="{StaticResource ToolButton}" Content="Highlight (H)"
+                        AutomationProperties.Name="Highlight tool" Click="HighlightToolButton_Click"/>
+                <Button x:Name="CommitButton"
+                        Width="30"
+                        Height="30"
+                        Focusable="False"
+                        Click="CommitButton_Click"
+                        Cursor="Arrow"
+                        FontSize="15"
+                        FontWeight="Bold"
+                        Foreground="White"
+                        Background="#FF2D7DFF"
+                        BorderBrush="White"
+                        BorderThickness="1"
+                        AutomationProperties.Name="Copy capture"
+                        Content="✓"/>
+            </StackPanel>
         </Canvas>
     </Grid>
 </Window>

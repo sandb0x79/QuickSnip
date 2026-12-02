@@ -1,31 +1,18 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
+using QuickSnip.Core;
 using QuickSnip.Interop;
 
 namespace QuickSnip.Tray;
 
-/// <summary>Draws the tray icon at runtime (a viewfinder glyph) so no binary assets ship in the repo.</summary>
+/// <summary>Builds the tray icon from <see cref="LogoRenderer"/> at the system's small-icon size.</summary>
 internal static class IconFactory
 {
-    public static Icon Create(Color accent)
+    public static Icon Create(bool warning)
     {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            using var bg = new SolidBrush(accent);
-            using var rounded = RoundedRect(new Rectangle(2, 2, 28, 28), 7);
-            g.FillPath(bg, rounded);
-
-            using var pen = new Pen(Color.White, 3f);
-            // Viewfinder corner brackets.
-            g.DrawLines(pen, new[] { new Point(9, 14), new Point(9, 9), new Point(14, 9) });
-            g.DrawLines(pen, new[] { new Point(18, 9), new Point(23, 9), new Point(23, 14) });
-            g.DrawLines(pen, new[] { new Point(23, 18), new Point(23, 23), new Point(18, 23) });
-            g.DrawLines(pen, new[] { new Point(14, 23), new Point(9, 23), new Point(9, 18) });
-        }
-
+        // The tray shows small icons (16 px at 100% scaling, 32 at 200%); drawing at that size
+        // keeps the bracket strokes crisp instead of letting Windows shrink a larger bitmap.
+        int size = Math.Max(16, System.Windows.Forms.SystemInformation.SmallIconSize.Width);
+        using var bmp = LogoRenderer.Render(size, warning);
         IntPtr handle = bmp.GetHicon();
         try
         {
@@ -36,17 +23,5 @@ internal static class IconFactory
         {
             NativeMethods.DestroyIcon(handle);
         }
-    }
-
-    private static GraphicsPath RoundedRect(Rectangle r, int radius)
-    {
-        int d = radius * 2;
-        var path = new GraphicsPath();
-        path.AddArc(r.X, r.Y, d, d, 180, 90);
-        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
     }
 }

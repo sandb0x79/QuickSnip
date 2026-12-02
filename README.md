@@ -39,11 +39,19 @@ Copy `src/QuickSnip/bin/Release/net10.0-windows/win-x64/publish/QuickSnip.exe` t
 |---|---|
 | Start a capture | Hotkey (default PrintScreen), a mouse trigger if configured (side or middle button, optional modifiers; set in Settings), tray double-click, or tray menu "Capture now" |
 | Select region | Drag on the dimmed overlay |
-| Redact | After releasing the drag, drag black boxes inside the selection |
-| Undo last redaction | Ctrl+Z |
+| Capture a window | Click it (hovering outlines the window under the cursor) |
+| Capture the whole monitor | F |
+| Redact | After selecting, drag black boxes inside the selection (tool R, the default) |
+| Arrow / highlight | A or H (or the toolbar), then drag |
+| Remove a box | Click it (works on automatic redactions too) |
+| Undo last mark | Ctrl+Z |
 | Commit (save + clipboard) | Enter, or click the ✓ button |
 | Cancel | Esc at any point |
 | Re-copy an earlier capture | Tray menu, Recent captures |
+
+Automatic secret redaction (on by default) reads the selection's text with the Windows OCR engine, on this PC, and blacks out anything that looks like a key, token, password value, email or IP address. Automatic boxes have an amber dashed outline. It is best effort, so look before you share. Pressing Enter while the scan runs waits for it (up to 3 seconds).
+
+Settings also offers a WSL path style (`/mnt/c/...` text for WSL shells) and a size cap that shrinks large captures to a maximum longest side before saving and copying.
 
 Captures save to `Pictures\QuickSnip` as `QuickSnip 2026-08-11 14.32.05.png` (configurable in Settings). Selection is per-monitor: the monitor where the drag starts owns the capture.
 
@@ -53,13 +61,28 @@ If Windows is routing PrintScreen to its own Snipping Tool, the tray icon shows 
 
 Settings live at `%APPDATA%\QuickSnip\settings.json`; errors log to `%APPDATA%\QuickSnip\quicksnip.log`.
 
+## Logo
+
+Viewfinder brackets around a redaction bar, graphite and amber. `docs/logo.svg` is the master; `src/QuickSnip/Core/LogoRenderer.cs` draws the same shapes for the tray icon at runtime (red tile when the hotkey is not active) and for the exe icon. After changing the renderer, regenerate the exe icon (`docs/logo-preview.png` shows every size on light and dark):
+
+```
+dotnet run --project tests/QuickSnip.Core.Tests -- --write-icon "$PWD/src/QuickSnip/Assets/QuickSnip.ico"
+```
+
 ## Manual test checklist
 
 The overlay, hotkey, and clipboard layers are manual-test only. Before trusting a change, walk through:
 
 - [ ] Capture on each monitor of a mixed-DPI dual-monitor setup; verify the saved PNG is pixel-exact (no offset, no scaling blur)
 - [ ] Drag in all four directions; selection normalizes correctly
-- [ ] Click without dragging: capture cancels, nothing saved
+- [ ] Click without dragging on bare desktop: capture cancels, nothing saved
+- [ ] Click a window: selection is exactly that window with no drop shadow; a window spanning two monitors is clipped to the clicked one
+- [ ] F on each monitor: whole monitor selected, toolbar and hint stay on screen
+- [ ] Arrow, highlight and redaction overlapping: saved PNG shows the redaction pure black on top
+- [ ] Screenshot of an `.env` file and a page with an email: values boxed with amber outlines; clicking one removes it; Enter right after selecting still includes the boxes
+- [ ] Auto-redaction off in Settings: no scan, no boxes
+- [ ] WSL path style: paste into a WSL bash shell and `ls` the pasted path, including a save folder with spaces
+- [ ] Size cap at 1568 on a 4K monitor capture: saved PNG and pasted image are 1568 px on the long side
 - [ ] Esc during selection, during redaction, and before any drag: no file, no clipboard change
 - [ ] Redact two boxes, Ctrl+Z one, commit; saved PNG shows exactly one black box
 - [ ] Paste into: Claude desktop app (image), VS Code (image), a browser chat (image), Windows Terminal (quoted path), Explorer (file)
@@ -69,12 +92,13 @@ The overlay, hotkey, and clipboard layers are manual-test only. Before trusting 
 - [ ] Unplug or sleep a monitor mid-selection; overlay cancels cleanly
 - [ ] Launch a second instance; it exits with a message, first instance unaffected
 
-## Known limitations (v1)
+## Known limitations
 
-- Region capture only; no window or full-monitor modes yet
 - Selection cannot span monitors
 - GDI capture washes out HDR content (SDR-tone-mapped capture needs Windows.Graphics.Capture, on the roadmap)
-- Redaction only; no arrows, text, or highlights
+- Annotation is redact, arrow and highlight only; no text labels, fixed colors
+- Automatic redaction depends on OCR accuracy; small or stylized text can be missed
+- Requires Windows 10 version 2004 or later (Windows OCR)
 - Untested inside an RDP session (capturing an RDP client window from the local machine is an ordinary capture and works normally)
 
 ## Layout
