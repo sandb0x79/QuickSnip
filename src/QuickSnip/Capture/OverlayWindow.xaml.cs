@@ -34,6 +34,8 @@ public partial class OverlayWindow : Window
         ImageComposer.ArrowColor.R, ImageComposer.ArrowColor.G, ImageComposer.ArrowColor.B)));
     private static readonly Brush HighlightBrush = Freeze(new SolidColorBrush(Color.FromArgb(
         ImageComposer.HighlightColor.A, ImageComposer.HighlightColor.R, ImageComposer.HighlightColor.G, ImageComposer.HighlightColor.B)));
+    private static readonly Brush HighlightBorderBrush = Freeze(new SolidColorBrush(Color.FromRgb(
+        ImageComposer.HighlightBorderColor.R, ImageComposer.HighlightBorderColor.G, ImageComposer.HighlightBorderColor.B)));
     private static readonly Brush AutoOutlineBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xC8, 0x57)));
     private static readonly Brush ActiveToolBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x2D, 0x7D, 0xFF)));
     private static readonly Brush IdleToolBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xE6, 0x22, 0x22, 0x22)));
@@ -594,7 +596,14 @@ public partial class OverlayWindow : Window
                 z = 2;
                 break;
             case AnnotationKind.Highlight:
-                visual = new WpfRectangle { Fill = HighlightBrush };
+                // WPF draws a Rectangle's stroke inside its bounds, matching the composer's
+                // inset frame; the thickness converts physical pixels to DIPs.
+                visual = new WpfRectangle
+                {
+                    Fill = HighlightBrush,
+                    Stroke = HighlightBorderBrush,
+                    StrokeThickness = ImageComposer.HighlightBorderPx / PxPerDip().X,
+                };
                 z = 1;
                 break;
             default:

@@ -223,8 +223,17 @@ Console.WriteLine("Annotations");
     };
     using var burned = ImageComposer.Compose(white, new Rectangle(0, 0, 20, 20), marks);
     Check("redaction stays pure black under a later highlight", burned.GetPixel(4, 4).ToArgb() == Color.Black.ToArgb());
-    var hl = burned.GetPixel(9, 9);
-    Check("highlight tints toward yellow", hl.R > 200 && hl.G > 200 && hl.B < 200);
+    Check("redaction edge pixel stays black under a highlight", burned.GetPixel(2, 2).ToArgb() == Color.Black.ToArgb());
+
+    // Highlight alone: box (0,0)-(10,10) is pixels 0..9; the 2 px frame is rows/columns 0-1 and 8-9.
+    using var lit = ImageComposer.Compose(white, new Rectangle(0, 0, 20, 20),
+        new List<Annotation> { Annotation.Highlight(new Rectangle(0, 0, 10, 10)) });
+    int borderArgb = ImageComposer.HighlightBorderColor.ToArgb();
+    Check("highlight outer edge is the solid border", lit.GetPixel(9, 9).ToArgb() == borderArgb);
+    Check("highlight border is 2 px wide", lit.GetPixel(8, 5).ToArgb() == borderArgb && lit.GetPixel(7, 5).ToArgb() != borderArgb);
+    var tint = lit.GetPixel(5, 5);
+    Check("highlight fill inside the border tints toward yellow", tint.R > 200 && tint.G > 200 && tint.B < 200);
+    Check("highlight never grows past its box", lit.GetPixel(10, 10).ToArgb() == Color.White.ToArgb());
     Check("outside marks untouched", burned.GetPixel(15, 15).ToArgb() == Color.White.ToArgb());
 
     using var arrowed = ImageComposer.Compose(white, new Rectangle(0, 0, 20, 20),

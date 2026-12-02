@@ -7,6 +7,9 @@ namespace QuickSnip.Core;
 public static class ImageComposer
 {
     public static readonly Color HighlightColor = Color.FromArgb(96, 255, 230, 0);
+    /// <summary>Solid frame on every highlight: a see-through fill alone turns muddy olive on dark pages.</summary>
+    public static readonly Color HighlightBorderColor = Color.FromArgb(255, 200, 87);
+    public const int HighlightBorderPx = 2;
     public static readonly Color ArrowColor = Color.FromArgb(229, 57, 53);
 
     /// <summary>Redaction-only form, kept for callers that have no other marks.</summary>
@@ -39,8 +42,25 @@ public static class ImageComposer
         // Burn order is fixed whatever order the marks were drawn in: highlights, then arrows,
         // then redactions LAST, so nothing can tint or draw over a redaction and leak through it.
         using (var highlight = new SolidBrush(HighlightColor))
+        using (var border = new SolidBrush(HighlightBorderColor))
+        {
             foreach (var a in shifted.Where(a => a.Kind == AnnotationKind.Highlight))
-                FillClamped(g, highlight, a.Box, bounds);
+            {
+                var box = SelectionMath.Clamp(a.Box, bounds);
+                if (box.IsEmpty)
+                    continue;
+                g.FillRectangle(highlight, box);
+                // The frame sits inside the box as four filled strips: exact pixels, no pen
+                // alignment rules, and it never grows the mark past what was drawn.
+                int t = Math.Min(HighlightBorderPx, Math.Min(box.Width, box.Height) / 2);
+                if (t <= 0)
+                    continue;
+                g.FillRectangle(border, box.X, box.Y, box.Width, t);
+                g.FillRectangle(border, box.X, box.Bottom - t, box.Width, t);
+                g.FillRectangle(border, box.X, box.Y, t, box.Height);
+                g.FillRectangle(border, box.Right - t, box.Y, t, box.Height);
+            }
+        }
 
         var arrows = shifted.Where(a => a.Kind == AnnotationKind.Arrow).ToList();
         if (arrows.Count > 0)
