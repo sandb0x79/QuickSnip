@@ -383,6 +383,32 @@ Console.WriteLine("SecretDetector (Windows OCR, end to end)");
             boxes.Count == 1 && boxes[0].Top >= 80 && boxes[0].Top <= 95 && boxes[0].Left >= 110 && boxes[0].Left < 200);    }
 }
 
+Console.WriteLine("RunMarker");
+{
+    string dir = Path.Combine(Path.GetTempPath(), "qs-runmarker-" + Guid.NewGuid().ToString("N"));
+    string marker = Path.Combine(dir, "running.marker");
+    try
+    {
+        var t = new DateTime(2026, 12, 3, 8, 0, 0);
+        Check("first run reports no unclean previous", RunMarker.Begin(marker, 11, t, "a.exe") is null);
+        Check("marker exists while running", File.Exists(marker));
+
+        string? prev = RunMarker.Begin(marker, 22, t, "b.exe");
+        Check("leftover marker reports the previous run", prev is not null && prev.Contains("pid 11"));
+
+        RunMarker.End(marker);
+        Check("clean exit removes marker", !File.Exists(marker));
+        Check("run after clean exit reports nothing", RunMarker.Begin(marker, 33, t, "c.exe") is null);
+        RunMarker.End(marker);
+        RunMarker.End(marker);
+        Check("End on a missing marker does not throw", true);
+    }
+    finally
+    {
+        try { Directory.Delete(dir, true); } catch { }
+    }
+}
+
 Console.WriteLine();
 Console.WriteLine($"{passed} passed, {failed} failed");
 Environment.Exit(failed == 0 ? 0 : 1);

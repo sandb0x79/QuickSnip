@@ -30,10 +30,19 @@ public partial class App : Application
 
         DispatcherUnhandledException += OnDispatcherException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            Logger.Log("Fatal", args.ExceptionObject as Exception
+            Logger.Log($"Fatal (terminating={args.IsTerminating})", args.ExceptionObject as Exception
                 ?? new Exception(args.ExceptionObject?.ToString() ?? "unknown"));
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+            Logger.Log("Unobserved task exception", args.Exception);
+        SessionEnding += (_, args) =>
+            Logger.Log($"Windows session ending ({args.ReasonSessionEnding}).");
 
-        Logger.Log("QuickSnip starting.");
+        Logger.Log($"QuickSnip starting (pid {Environment.ProcessId}, {Environment.ProcessPath}).");
+        string? uncleanPrevious = RunMarker.Begin(RunMarker.DefaultPath,
+            Environment.ProcessId, DateTime.Now, Environment.ProcessPath);
+        if (uncleanPrevious is not null)
+            Logger.Log($"Previous run ended without a clean exit: {uncleanPrevious}. "
+                + "It was killed, crashed in native code, or the PC lost power.");
         var settings = SettingsStore.Load();
         var history = new CaptureHistory();
         var controller = new CaptureController(settings, history);
@@ -104,7 +113,11 @@ public partial class App : Application
         _tray?.Dispose();
         _hotkeys?.Dispose();
         if (_ownsMutex)
+        {
+            Logger.Log($"QuickSnip exiting cleanly (code {e.ApplicationExitCode}).");
+            RunMarker.End(RunMarker.DefaultPath);
             _mutex?.ReleaseMutex();
+        }
         base.OnExit(e);
     }
 }
