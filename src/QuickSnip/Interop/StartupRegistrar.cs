@@ -37,7 +37,14 @@ public static class StartupRegistrar
 
     public static bool IsEnabled()
     {
+        // An empty or non-string value is not a working entry; don't show it as enabled.
+        return RegisteredExePath() is not null;
+    }
+
+    /// <summary>The exe path the Run entry launches, or null when there is no entry.</summary>
+    public static string? RegisteredExePath()
+    {
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath);
-        return key?.GetValue(ValueName) is not null;
+        return StartupEntry.ParseExePath(key?.GetValue(ValueName) as string);
     }
 }

@@ -38,7 +38,8 @@ public partial class SettingsWindow : Window
             : "None";
         FolderBox.Text = settings.ResolveSaveFolder();
         FileNamePreview.Text = $"Files: {FileNaming.BaseName(DateTime.Now)}.png";
-        StartupCheck.IsChecked = settings.LaunchAtStartup;
+        // Read the Run key itself, not the saved flag: it is what Windows acts on at logon.
+        StartupCheck.IsChecked = StartupRegistrar.IsEnabled();
         PathStyleBox.SelectedIndex = settings.PathStyle == PathStyle.Wsl ? 1 : 0;
         int cap = settings.EffectiveLongEdgeCap;
         SizeCapCheck.IsChecked = cap > 0;

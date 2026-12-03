@@ -44,12 +44,32 @@ public partial class App : Application
         _mouseTrigger.TriggerPressed += controller.StartCapture;
         _tray = new TrayIconController(settings, history, controller, _hotkeys, _mouseTrigger);
 
-        // Self-heal the Run entry so it always points at the current exe location.
-        if (settings.LaunchAtStartup)
+        // The Run key is the source of truth for launch-at-startup; mirror it into settings
+        // so the Settings toggle shows what Windows will actually do at logon.
+        bool startupOn = false;
+        try
         {
-            try { StartupRegistrar.SetEnabled(true); }
-            catch (Exception ex) { Logger.Log("Startup entry refresh failed", ex); }
+            startupOn = StartupRegistrar.IsEnabled();
+            if (settings.LaunchAtStartup != startupOn)
+            {
+                settings.LaunchAtStartup = startupOn;
+                SettingsStore.Save(settings);
+            }
         }
+        catch (Exception ex) { Logger.Log("Startup setting sync failed", ex); }
+
+        // Repoint the entry only when its exe is gone (install moved). Repointing on every
+        // launch let dev builds take over the entry and start a stale exe at logon.
+        try
+        {
+            if (startupOn && StartupEntry.ShouldRepoint(
+                    StartupRegistrar.RegisteredExePath(), Environment.ProcessPath, System.IO.File.Exists))
+            {
+                StartupRegistrar.SetEnabled(true);
+                Logger.Log($"Startup entry repointed to {Environment.ProcessPath}");
+            }
+        }
+        catch (Exception ex) { Logger.Log("Startup entry repoint failed", ex); }
 
         // Checked regardless of RegisterHotKey's result: the shell intercepts PrintScreen
         // for Snipping Tool BEFORE hotkey dispatch, so registration can "succeed" while

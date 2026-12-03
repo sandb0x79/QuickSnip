@@ -109,6 +109,28 @@ Console.WriteLine("FileNaming");
     Check("third gets (3)", p3.EndsWith("(3).png"));
 }
 
+Console.WriteLine("Startup entry");
+{
+    Check("quoted path parsed", StartupEntry.ParseExePath("\"C:\\A B\\QuickSnip.exe\"") == @"C:\A B\QuickSnip.exe");
+    Check("quoted path with args parsed", StartupEntry.ParseExePath("\"C:\\x\\q.exe\" --tray") == @"C:\x\q.exe");
+    Check("bare path parsed", StartupEntry.ParseExePath(@"C:\x\q.exe") == @"C:\x\q.exe");
+    Check("unquoted path with spaces and args parsed",
+        StartupEntry.ParseExePath(@"C:\Program Files\QuickSnip\QuickSnip.exe --tray") == @"C:\Program Files\QuickSnip\QuickSnip.exe");
+    Check("empty value is null", StartupEntry.ParseExePath("") is null);
+    Check("unterminated quote is null", StartupEntry.ParseExePath("\"C:\\x") is null);
+
+    const string installed = @"C:\Programs\QuickSnip\QuickSnip.exe";
+    const string dev = @"C:\src\bin\Release\QuickSnip.exe";
+    Check("dev build does not take over a live entry",
+        !StartupEntry.ShouldRepoint(installed, dev, _ => true));
+    Check("missing registered exe is repointed",
+        StartupEntry.ShouldRepoint(installed, dev, _ => false));
+    Check("same exe (case-insensitive) is left alone",
+        !StartupEntry.ShouldRepoint(installed, installed.ToUpperInvariant(), _ => false));
+    Check("no entry is never repointed",
+        !StartupEntry.ShouldRepoint(null, dev, _ => false));
+}
+
 Console.WriteLine("Settings round-trip");
 {
     string tempPath = Path.Combine(Path.GetTempPath(), "QuickSnipTests", $"settings-{Guid.NewGuid():N}.json");
