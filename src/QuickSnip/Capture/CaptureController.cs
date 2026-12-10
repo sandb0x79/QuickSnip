@@ -16,6 +16,10 @@ public sealed class CaptureController
     private readonly AppSettings _settings;
     private readonly CaptureHistory _history;
     private bool _busy;
+    private CancellationTokenSource? _pendingDelay;
+
+    /// <summary>Delays offered in the tray's "Delayed capture" menu, in seconds.</summary>
+    public static readonly int[] DelayOptionsSeconds = { 3, 5, 10 };
 
     /// <summary>Raised with the saved file path after a successful capture.</summary>
     public event Action<string>? CaptureSaved;
@@ -32,6 +36,8 @@ public sealed class CaptureController
     /// <summary>UI entry point (hotkey or tray click). Reentrant calls while capturing are ignored.</summary>
     public async void StartCapture()
     {
+        // Capturing now supersedes a countdown that has not fired yet.
+        CancelPendingDelay();
         if (_busy)
             return;
         _busy = true;
@@ -55,6 +61,42 @@ public sealed class CaptureController
     {
         await Task.Delay(250);
         StartCapture();
+    }
+
+    /// <summary>
+    /// For menus and tooltips that close when a key is pressed: the screen is frozen after
+    /// the delay, giving time to open them. No countdown is shown on screen, because it would
+    /// end up in the capture. A new delayed request replaces a pending one.
+    /// </summary>
+    public async void StartCaptureAfterDelay(TimeSpan delay)
+    {
+        CancelPendingDelay();
+        var cts = new CancellationTokenSource();
+        _pendingDelay = cts;
+        try
+        {
+            await Task.Delay(delay, cts.Token);
+            // The timer can complete just before a hotkey cancels it; honour the cancel.
+            cts.Token.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            if (_pendingDelay == cts)
+                _pendingDelay = null;
+            cts.Dispose();
+        }
+        StartCapture();
+    }
+
+    private void CancelPendingDelay()
+    {
+        var pending = _pendingDelay;
+        _pendingDelay = null;
+        pending?.Cancel();
     }
 
     private async Task RunAsync()

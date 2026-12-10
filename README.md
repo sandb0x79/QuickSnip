@@ -72,6 +72,7 @@ The exe lands in `src/QuickSnip/bin/Release/net10.0-windows10.0.19041.0/win-x64/
 | Action | Input |
 |---|---|
 | Start a capture | Hotkey (default PrintScreen), a mouse trigger if configured (side or middle button, optional modifiers; set in Settings), tray double-click, or tray menu "Capture now" |
+| Capture after a delay | Tray menu, Delayed capture, then 3, 5 or 10 seconds. Use the time to open a menu or hover a tooltip; the screen freezes when the time is up. The hotkey during the wait captures at once |
 | Select region | Drag on the dimmed overlay |
 | Capture a window | Click it (hovering outlines the window under the cursor) |
 | Capture the whole monitor | F |
@@ -119,6 +120,7 @@ The overlay, hotkey, and clipboard layers are manual-test only. Before trusting 
 - [ ] Auto-redaction off in Settings: no scan, no boxes
 - [ ] WSL path style: paste into a WSL bash shell and `ls` the pasted path, including a save folder with spaces
 - [ ] Size cap at 1568 on a 4K monitor capture: saved PNG and pasted image are 1568 px on the long side
+- [ ] Delayed capture 3 s: open a right-click menu during the wait; the frozen screen shows the menu. Press the hotkey during a 10 s wait: capture starts at once and no second overlay appears later
 - [ ] Esc during selection, during redaction, and before any drag: no file, no clipboard change
 - [ ] Redact two boxes, Ctrl+Z one, commit; saved PNG shows exactly one black box
 - [ ] Paste into: Claude desktop app (image), VS Code (image), a browser chat (image), Windows Terminal (quoted path), Explorer (file)

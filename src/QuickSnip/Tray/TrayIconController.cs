@@ -46,6 +46,14 @@ public sealed class TrayIconController : IDisposable
         menu.Items.Add(_updateItem);
         menu.Items.Add(new ToolStripMenuItem("Capture now", null,
             (_, _) => _controller.StartCaptureAfterMenuCloses()));
+        var delayed = new ToolStripMenuItem("Delayed capture");
+        foreach (int seconds in CaptureController.DelayOptionsSeconds)
+        {
+            int s = seconds;
+            delayed.DropDownItems.Add(new ToolStripMenuItem($"In {s} seconds", null,
+                (_, _) => _controller.StartCaptureAfterDelay(TimeSpan.FromSeconds(s))));
+        }
+        menu.Items.Add(delayed);
         menu.Items.Add(new ToolStripSeparator());
         _recentRoot = new ToolStripMenuItem("Recent captures");
         menu.Items.Add(_recentRoot);
