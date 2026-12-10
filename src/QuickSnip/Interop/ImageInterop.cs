@@ -23,4 +23,22 @@ public static class ImageInterop
             NativeMethods.DeleteObject(hBitmap);
         }
     }
+
+    /// <summary>Keeps the alpha channel, which the HBITMAP route drops (label tags have see-through corners).</summary>
+    public static BitmapSource ToBitmapSourceWithAlpha(Bitmap bitmap)
+    {
+        var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height),
+            System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            var source = BitmapSource.Create(bitmap.Width, bitmap.Height, 96, 96,
+                System.Windows.Media.PixelFormats.Bgra32, null, data.Scan0, data.Stride * data.Height, data.Stride);
+            source.Freeze();
+            return source;
+        }
+        finally
+        {
+            bitmap.UnlockBits(data);
+        }
+    }
 }

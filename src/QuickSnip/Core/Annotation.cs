@@ -7,23 +7,28 @@ public enum AnnotationKind
     Redact = 0,
     Highlight = 1,
     Arrow = 2,
+    Text = 3,
 }
 
 /// <summary>
 /// One mark on a capture, in pixels relative to the crop origin. Boxes (redact, highlight) use the
-/// rectangle spanned by Start and End; an arrow points from Start to End.
+/// rectangle spanned by Start and End; an arrow points from Start to End. A text label has its
+/// top-left at Start and is drawn by LabelRenderer at TextScale (the monitor's DPI scale).
 /// </summary>
-public readonly record struct Annotation(AnnotationKind Kind, Point Start, Point End)
+public readonly record struct Annotation(AnnotationKind Kind, Point Start, Point End, string? Text = null, float TextScale = 1f)
 {
     public Rectangle Box => SelectionMath.FromDrag(Start, End);
 
-    public bool IsBox => Kind != AnnotationKind.Arrow;
+    public bool IsBox => Kind is AnnotationKind.Redact or AnnotationKind.Highlight;
 
     public static Annotation Redaction(Rectangle r) =>
         new(AnnotationKind.Redact, r.Location, new Point(r.Right, r.Bottom));
 
     public static Annotation Highlight(Rectangle r) =>
         new(AnnotationKind.Highlight, r.Location, new Point(r.Right, r.Bottom));
+
+    public static Annotation Label(Point topLeft, string text, float scale) =>
+        new(AnnotationKind.Text, topLeft, topLeft, text, scale);
 
     public Annotation Offset(int dx, int dy) =>
         this with { Start = new Point(Start.X + dx, Start.Y + dy), End = new Point(End.X + dx, End.Y + dy) };

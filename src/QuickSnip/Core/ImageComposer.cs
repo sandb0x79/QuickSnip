@@ -35,7 +35,7 @@ public static class ImageComposer
         var shifted = annotations.Select(a => a.Offset(-dx, -dy)).ToList();
 
         using var g = Graphics.FromImage(result);
-        // Burn order is fixed whatever order the marks were drawn in: highlights, then arrows,
+        // Burn order is fixed whatever order the marks were drawn in: highlights, arrows, labels,
         // then redactions LAST, so nothing can tint or draw over a redaction and leak through it.
         using (var highlight = new SolidBrush(HighlightColor))
         using (var border = new SolidBrush(HighlightBorderColor))
@@ -76,6 +76,15 @@ public static class ImageComposer
             }
             // Redaction edges must be hard pixel edges, not antialiased blends.
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+        }
+
+        foreach (var a in shifted.Where(a => a.Kind == AnnotationKind.Text))
+        {
+            using var label = LabelRenderer.Render(a.Text, a.TextScale);
+            if (label is null)
+                continue;
+            var at = LabelRenderer.Fit(a.Start, label.Size, result.Size);
+            g.DrawImage(label, new Rectangle(at, label.Size), 0, 0, label.Width, label.Height, GraphicsUnit.Pixel);
         }
 
         foreach (var a in shifted.Where(a => a.Kind == AnnotationKind.Redact))

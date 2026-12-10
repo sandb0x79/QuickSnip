@@ -18,7 +18,7 @@ public sealed record OverlayOptions(IReadOnlyList<DrawingRectangle> WindowRectsV
 
 /// <summary>
 /// Full-screen overlay for one monitor: dimmed frozen screenshot; pick a region (drag), a window
-/// (click) or the whole monitor (F); then an edit phase with redact, arrow and highlight tools and
+/// (click) or the whole monitor (F); then an edit phase with redact, arrow, highlight and text tools and
 /// automatic secret redaction before commit. All geometry is tracked in physical pixels of the
 /// frozen bitmap; DIPs are only used to place WPF visuals.
 /// </summary>
@@ -53,6 +53,10 @@ public partial class OverlayWindow : Window
     private readonly List<Mark> _marks = new();
     private DrawingPoint _drawStartPx;
     private FrameworkElement? _activeVisual;
+    // The label being typed: its editor on the canvas, its text box and its top-left in pixels.
+    private Border? _labelEditor;
+    private TextBox? _labelBox;
+    private DrawingPoint _labelAtPx;
 
     private Task<List<DrawingRectangle>?>? _scanTask;
     private bool _scanApplied;
@@ -176,7 +180,16 @@ public partial class OverlayWindow : Window
                 IdleHint.Visibility = Visibility.Collapsed;
                 RootGrid.CaptureMouse();
                 break;
-            case Phase.Editing when _selectionPx.Contains(px):
+            case Phase.Editing:
+                // Clicking anywhere first finishes the label being typed.
+                CommitLabel();
+                if (!_selectionPx.Contains(px))
+                    break;
+                if (_tool == AnnotationKind.Text)
+                {
+                    StartLabel(px);
+                    break;
+                }
                 _phase = Phase.Drawing;
                 _drawStartPx = px;
                 _activeVisual = MakeVisual(_tool, auto: false);
@@ -305,6 +318,18 @@ public partial class OverlayWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
+        // While a label is being typed, every other key belongs to its text box.
+        if (_labelBox is not null)
+        {
+            if (e.Key == Key.Enter)
+                CommitLabel();
+            else if (e.Key == Key.Escape)
+                DropLabel();
+            else
+                return;
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
@@ -327,13 +352,14 @@ public partial class OverlayWindow : Window
             e.Handled = true;
             Commit();
         }
-        else if (_phase == Phase.Editing && noMods && e.Key is Key.R or Key.A or Key.H)
+        else if (_phase == Phase.Editing && noMods && e.Key is Key.R or Key.A or Key.H or Key.T)
         {
             e.Handled = true;
             SetTool(e.Key switch
             {
                 Key.A => AnnotationKind.Arrow,
                 Key.H => AnnotationKind.Highlight,
+                Key.T => AnnotationKind.Text,
                 _ => AnnotationKind.Redact,
             });
         }
@@ -350,6 +376,7 @@ public partial class OverlayWindow : Window
     private void RedactToolButton_Click(object sender, RoutedEventArgs e) => SetTool(AnnotationKind.Redact);
     private void ArrowToolButton_Click(object sender, RoutedEventArgs e) => SetTool(AnnotationKind.Arrow);
     private void HighlightToolButton_Click(object sender, RoutedEventArgs e) => SetTool(AnnotationKind.Highlight);
+    private void TextToolButton_Click(object sender, RoutedEventArgs e) => SetTool(AnnotationKind.Text);
     private void CommitButton_Click(object sender, RoutedEventArgs e) => Commit();
 
     private void SetTool(AnnotationKind tool)
@@ -358,6 +385,89 @@ public partial class OverlayWindow : Window
         RedactToolButton.Background = tool == AnnotationKind.Redact ? ActiveToolBrush : IdleToolBrush;
         ArrowToolButton.Background = tool == AnnotationKind.Arrow ? ActiveToolBrush : IdleToolBrush;
         HighlightToolButton.Background = tool == AnnotationKind.Highlight ? ActiveToolBrush : IdleToolBrush;
+        TextToolButton.Background = tool == AnnotationKind.Text ? ActiveToolBrush : IdleToolBrush;
+    }
+
+    // ---- text labels -------------------------------------------------------
+
+    /// <summary>Opens a text box at the click point, styled like the tag it will become.</summary>
+    private void StartLabel(DrawingPoint px)
+    {
+        _labelAtPx = px;
+        _labelBox = new TextBox
+        {
+            MaxLength = 200,
+            FontFamily = new FontFamily("Segoe UI"),
+            FontWeight = FontWeights.Bold,
+            FontSize = LabelRenderer.FontPx, // DIPs: the tag is drawn at the monitor's DPI scale
+            Foreground = Brushes.White,
+            CaretBrush = Brushes.White,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            MinWidth = 8,
+        };
+        // The text box adds about 2 DIPs of its own inset on each side.
+        _labelEditor = new Border
+        {
+            Background = ArrowBrush,
+            CornerRadius = new CornerRadius(LabelRenderer.RadiusPx),
+            Padding = new Thickness(LabelRenderer.PadX - 2, LabelRenderer.PadY, LabelRenderer.PadX - 2, LabelRenderer.PadY),
+            Child = _labelBox,
+        };
+        Panel.SetZIndex(_labelEditor, 9);
+        var at = DipFromPx((DrawingPointF)px);
+        Canvas.SetLeft(_labelEditor, at.X);
+        Canvas.SetTop(_labelEditor, at.Y);
+        OverlayCanvas.Children.Add(_labelEditor);
+        // A click inside the editor (its padding too) must not reach the canvas handler.
+        _labelEditor.MouseDown += (_, e) => e.Handled = true;
+        var box = _labelBox;
+        box.Loaded += (_, _) => box.Focus();
+        // Focus leaving (toolbar click, Tab) finishes the label; stale handlers see a different box.
+        box.LostKeyboardFocus += (_, _) =>
+        {
+            if (ReferenceEquals(_labelBox, box))
+                CommitLabel();
+        };
+    }
+
+    /// <summary>Swaps the text box for the rendered tag; empty text adds nothing.</summary>
+    private void CommitLabel()
+    {
+        if (_labelBox is null)
+            return;
+        var annotation = Annotation.Label(_labelAtPx, _labelBox.Text, (float)PxPerDip().X);
+        DropLabel();
+        using var bitmap = LabelRenderer.Render(annotation.Text, annotation.TextScale);
+        if (bitmap is null)
+            return;
+        // The same placement rule as the composer: shifted to stay inside the selection.
+        var fit = LabelRenderer.Fit(
+            new DrawingPoint(annotation.Start.X - _selectionPx.X, annotation.Start.Y - _selectionPx.Y),
+            bitmap.Size, _selectionPx.Size);
+        var image = new Image
+        {
+            Source = ImageInterop.ToBitmapSourceWithAlpha(bitmap),
+            Stretch = Stretch.Fill,
+            IsHitTestVisible = false,
+        };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+        Panel.SetZIndex(image, 3);
+        OverlayCanvas.Children.Add(image);
+        PlaceOnCanvas(image, DipFromPx(new DrawingRectangle(
+            new DrawingPoint(fit.X + _selectionPx.X, fit.Y + _selectionPx.Y), bitmap.Size)));
+        _marks.Add(new Mark(annotation, image, Auto: false));
+    }
+
+    /// <summary>Removes the label being typed; the capture itself carries on.</summary>
+    private void DropLabel()
+    {
+        _labelBox = null; // first, so the focus-loss handler sees it as already finished
+        if (_labelEditor is not null)
+            OverlayCanvas.Children.Remove(_labelEditor);
+        _labelEditor = null;
+        Focus(); // keys come back to the overlay
     }
 
     // ---- phase changes -----------------------------------------------------
@@ -451,6 +561,7 @@ public partial class OverlayWindow : Window
     {
         if (_committing || _phase != Phase.Editing)
             return;
+        CommitLabel(); // the ✓ button keeps a label still being typed
         _committing = true;
         // A scan can finish before its continuation applies it; apply it here (idempotent).
         if (_scanTask is { IsCompletedSuccessfully: true } done)
@@ -621,7 +732,7 @@ public partial class OverlayWindow : Window
                 visual = auto
                     ? new WpfRectangle { Fill = Brushes.Black, Stroke = AutoOutlineBrush, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 } }
                     : new WpfRectangle { Fill = Brushes.Black };
-                z = 3;
+                z = 4;
                 break;
         }
         visual.IsHitTestVisible = false;

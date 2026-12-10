@@ -329,6 +329,51 @@ Console.WriteLine("Annotations");
     Check("zero-length arrow does not throw", zs == zt);
 }
 
+Console.WriteLine("Text labels");
+{
+    using var white = new Bitmap(200, 60, PixelFormat.Format32bppRgb);
+    using (var g = Graphics.FromImage(white)) g.Clear(Color.White);
+    var crop = new Rectangle(0, 0, 200, 60);
+    static bool IsRed(Color c) => c.R > 200 && c.G < 100 && c.B < 100;
+
+    using var tag = LabelRenderer.Render("Hello", 1f)!;
+    int midY = 10 + tag.Height / 2;
+    using var labelled = ImageComposer.Compose(white, crop,
+        new List<Annotation> { Annotation.Label(new Point(10, 10), "Hello", 1f) });
+    Check("label tag is red in its left padding", IsRed(labelled.GetPixel(12, midY)));
+    Check("label leaves pixels outside it alone", labelled.GetPixel(5, 5).ToArgb() == Color.White.ToArgb());
+    bool hasWhiteText = false;
+    for (int x = 10 + (int)LabelRenderer.PadX; x < 10 + tag.Width - LabelRenderer.PadX; x++)
+        for (int y = 10; y < 10 + tag.Height; y++)
+            if (labelled.GetPixel(x, y) is { R: > 240, G: > 240, B: > 240 }) hasWhiteText = true;
+    Check("label text is white on the tag", hasWhiteText);
+
+    using var hidden = ImageComposer.Compose(white, crop, new List<Annotation>
+    {
+        Annotation.Redaction(new Rectangle(0, 0, 100, 60)),
+        Annotation.Label(new Point(10, 10), "Hello", 1f),
+    });
+    Check("redaction over a label stays pure black", hidden.GetPixel(12, midY).ToArgb() == Color.Black.ToArgb());
+
+    Check("whitespace label renders nothing", LabelRenderer.Render("   ", 1f) is null);
+    using var blank = ImageComposer.Compose(white, crop,
+        new List<Annotation> { Annotation.Label(new Point(10, 10), " ", 1f) });
+    Check("whitespace label draws nothing", blank.GetPixel(12, midY).ToArgb() == Color.White.ToArgb());
+
+    // Placed 5 px from the right edge, the tag shifts left so all of it stays inside.
+    using var edge = ImageComposer.Compose(white, crop,
+        new List<Annotation> { Annotation.Label(new Point(195, 10), "Hello", 1f) });
+    Check("label at the right edge is shifted inside", IsRed(edge.GetPixel(200 - tag.Width + 2, midY)));
+    Check("fit shifts left and up to stay inside",
+        LabelRenderer.Fit(new Point(195, 55), new Size(50, 20), new Size(200, 60)) == new Point(150, 40));
+    Check("fit pins an oversized label at 0 and clips",
+        LabelRenderer.Fit(new Point(30, 5), new Size(300, 20), new Size(200, 60)) == new Point(0, 5));
+
+    using var big = LabelRenderer.Render("Hello", 2f)!;
+    Check("label grows with scale", big.Width > tag.Width * 1.8 && big.Height > tag.Height * 1.8);
+    Console.WriteLine($"  info  'Hello' tag at scale 1: {tag.Width} x {tag.Height}");
+}
+
 Console.WriteLine("WindowPicker");
 {
     var monitor = new Rectangle(0, 0, 1920, 1080);

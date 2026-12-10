@@ -32,7 +32,7 @@
                RenderOptions.BitmapScalingMode="NearestNeighbor"
                IsHitTestVisible="False"/>
         <Path x:Name="DimPath" Fill="#59000000" IsHitTestVisible="False"/>
-        <!-- ZIndex bands: 0 frames, 1 highlights, 2 arrows, 3 redactions (the burn order), 10 chrome. -->
+        <!-- ZIndex bands: 0 frames, 1 highlights, 2 arrows, 3 labels, 4 redactions (the burn order), 9 label editor, 10 chrome. -->
         <Canvas x:Name="OverlayCanvas">
             <Rectangle x:Name="HoverBorder"
                        Stroke="#FF2D7DFF"
@@ -73,7 +73,7 @@
                     IsHitTestVisible="False">
                 <StackPanel>
                     <TextBlock Foreground="White" FontSize="12" FontFamily="Segoe UI"
-                               Text="R redact  ·  A arrow  ·  H highlight  ·  Click a box to remove  ·  Ctrl+Z undo  ·  Enter copy  ·  Esc cancel"/>
+                               Text="R redact  ·  A arrow  ·  H highlight  ·  T text  ·  Click a box to remove  ·  Ctrl+Z undo  ·  Enter copy  ·  Esc cancel"/>
                     <TextBlock x:Name="StatusText" Foreground="#FFFFC857" FontSize="12" FontFamily="Segoe UI"
                                Margin="0,2,0,0" Visibility="Collapsed"/>
                 </StackPanel>
@@ -88,6 +88,8 @@
                         AutomationProperties.Name="Arrow tool" Click="ArrowToolButton_Click"/>
                 <Button x:Name="HighlightToolButton" Style="{StaticResource ToolButton}" Content="Highlight (H)"
                         AutomationProperties.Name="Highlight tool" Click="HighlightToolButton_Click"/>
+                <Button x:Name="TextToolButton" Style="{StaticResource ToolButton}" Content="Text (T)"
+                        AutomationProperties.Name="Text tool" Click="TextToolButton_Click"/>
                 <Button x:Name="CommitButton"
                         Width="30"
                         Height="30"

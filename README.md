@@ -13,7 +13,7 @@ The paste target picks whichever format it understands. One capture, paste anywh
 ## Features
 
 - Hotkey or mouse-button capture of a region, a single window (click it), or a whole monitor (F)
-- Redaction boxes, arrows and highlights, burned into the saved PNG
+- Redaction boxes, arrows, highlights and text labels, burned into the saved PNG
 - Automatic secret redaction: on-device Windows OCR finds keys, tokens, passwords, emails and IP addresses and boxes them before you share
 - Three-format clipboard (image, quoted path, file drop) so one capture pastes into chat apps, terminals and Explorer alike
 - WSL path style for pasting into WSL shells, and an optional size cap for LLM image limits
@@ -78,6 +78,7 @@ The exe lands in `src/QuickSnip/bin/Release/net10.0-windows10.0.22621.0/win-x64/
 | Capture the whole monitor | F |
 | Redact | After selecting, drag black boxes inside the selection (tool R, the default) |
 | Arrow / highlight | A or H (or the toolbar), then drag |
+| Text label | T (or the toolbar), click where the label goes, type, Enter to finish it (Enter again saves). Esc drops the label being typed; Ctrl+Z removes a finished one |
 | Remove a box | Click it (works on automatic redactions too) |
 | Undo last mark | Ctrl+Z |
 | Commit (save + clipboard) | Enter, or click the ✓ button |
@@ -134,7 +135,7 @@ The overlay, hotkey, and clipboard layers are manual-test only. Before trusting 
 
 - Selection cannot span monitors
 - HDR monitors are captured through Windows.Graphics.Capture and mapped to SDR at the monitor's SDR content brightness; HDR highlights brighter than SDR white clip to white. On Windows 10 a yellow capture border may flash briefly on an HDR monitor
-- Annotation is redact, arrow and highlight only; no text labels, fixed colors
+- Annotation is redact, arrow, highlight and one-line text labels only, in fixed colors and sizes
 - Automatic redaction depends on OCR accuracy; small or stylized text can be missed
 - Requires Windows 10 version 2004 or later (Windows OCR)
 - Untested inside an RDP session (capturing an RDP client window from the local machine is an ordinary capture and works normally)
