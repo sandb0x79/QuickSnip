@@ -65,7 +65,7 @@ To build the same exe locally (about 78 MB):
 dotnet publish src/QuickSnip -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-The exe lands in `src/QuickSnip/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish/`. Copy it somewhere stable before running it: running it from the publish folder locks the exe and breaks the next publish. If QuickSnip is already running from the build output, add `-p:OutDir=<temp folder>/ -o <temp folder>/publish` so the locked files are not touched.
+The exe lands in `src/QuickSnip/bin/Release/net10.0-windows10.0.22621.0/win-x64/publish/`. Copy it somewhere stable before running it: running it from the publish folder locks the exe and breaks the next publish. If QuickSnip is already running from the build output, add `-p:OutDir=<temp folder>/ -o <temp folder>/publish` so the locked files are not touched.
 
 ## Usage
 
@@ -133,7 +133,7 @@ The overlay, hotkey, and clipboard layers are manual-test only. Before trusting 
 ## Known limitations
 
 - Selection cannot span monitors
-- GDI capture washes out HDR content (SDR-tone-mapped capture needs Windows.Graphics.Capture, on the roadmap)
+- HDR monitors are captured through Windows.Graphics.Capture and mapped to SDR at the monitor's SDR content brightness; HDR highlights brighter than SDR white clip to white. On Windows 10 a yellow capture border may flash briefly on an HDR monitor
 - Annotation is redact, arrow and highlight only; no text labels, fixed colors
 - Automatic redaction depends on OCR accuracy; small or stylized text can be missed
 - Requires Windows 10 version 2004 or later (Windows OCR)

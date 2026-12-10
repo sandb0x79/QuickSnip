@@ -504,6 +504,43 @@ Console.WriteLine("RunMarker");
     }
 }
 
+Console.WriteLine("HdrToneMap");
+{
+    static ushort Bits(double v) => BitConverter.HalfToUInt16Bits((Half)v);
+    static double SrgbDecode(double c) => c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+
+    foreach (int white in new[] { 1000, 3000 })
+    {
+        byte[] t = HdrToneMap.BuildTable(white);
+        double scale = white / 1000.0;
+        // How DWM composes SDR content on an HDR desktop: linear sRGB scaled up to the SDR white level.
+        int worst = 0;
+        for (int g = 0; g <= 255; g++)
+            worst = Math.Max(worst, Math.Abs(t[Bits(SrgbDecode(g / 255.0) * scale)] - g));
+        Check($"white {white}: SDR grey ramp round-trips within 1 LSB (worst {worst})", worst <= 1);
+        Check($"white {white}: SDR white maps to 255", t[Bits(scale)] == 255);
+        Check($"white {white}: above white clips to 255", t[Bits(scale * 4)] == 255 && t[0x7BFF] == 255);
+        Check($"white {white}: zero and negatives map to 0", t[0] == 0 && t[Bits(-0.5)] == 0 && t[0x8000] == 0);
+        Check($"white {white}: NaN and infinities map to 0", t[0x7E00] == 0 && t[0x7C00] == 0 && t[0xFC00] == 0);
+    }
+    // 0x3400 is 0.25; sRGB(0.25) * 255 = 136.96.
+    Check("known half pattern 0x3400 maps to 137 at 80 nits white", HdrToneMap.BuildTable(1000)[0x3400] == 137);
+    Check("tables are cached per white level", ReferenceEquals(HdrToneMap.BuildTable(1000), HdrToneMap.BuildTable(1000)));
+
+    Check("advanced color enabled is HDR", QuickSnip.Interop.DisplayConfig.IsHdr(0b0011));
+    Check("wide color enforced is not HDR", !QuickSnip.Interop.DisplayConfig.IsHdr(0b0111));
+    Check("supported but off is not HDR", !QuickSnip.Interop.DisplayConfig.IsHdr(0b0001));
+    Check("force disabled is not HDR", !QuickSnip.Interop.DisplayConfig.IsHdr(0b1001));
+
+    // Read-only query of this machine's monitors; printed, not asserted.
+    var displays = QuickSnip.Interop.DisplayConfig.Query();
+    if (displays is null)
+        Console.WriteLine("  info  DisplayConfig query failed");
+    else
+        foreach (var (name, color) in displays)
+            Console.WriteLine($"  info  {name}: {(color.IsHdr ? "HDR" : "SDR")}, SDR white level {color.SdrWhiteLevel}");
+}
+
 Console.WriteLine();
 Console.WriteLine($"{passed} passed, {failed} failed");
 Environment.Exit(failed == 0 ? 0 : 1);
