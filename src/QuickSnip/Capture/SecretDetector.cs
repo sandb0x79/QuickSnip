@@ -16,7 +16,14 @@ public static class SecretDetector
 {
     // Small UI text reads far better upscaled; past this size the 2x copy costs more than it gains.
     private const int UpscaleBelowLongEdge = 2500;
-    private static bool _loggedNoEngine;
+    // Created once per run; null (logged once) when no OCR language is installed.
+    private static readonly Lazy<OcrEngine?> Engine = new(() =>
+    {
+        var engine = OcrEngine.TryCreateFromUserProfileLanguages();
+        if (engine is null)
+            Logger.Log("No Windows OCR language is installed; automatic secret redaction is off.");
+        return engine;
+    }, LazyThreadSafetyMode.PublicationOnly); // PublicationOnly: a thrown create is retried next time, not cached
 
     /// <summary>
     /// Copies the crop out of <paramref name="source"/> synchronously (the caller's thread owns the
@@ -49,14 +56,8 @@ public static class SecretDetector
     {
         using (copy)
         {
-            var engine = OcrEngine.TryCreateFromUserProfileLanguages();
-            if (engine is null)
-            {
-                if (!_loggedNoEngine)
-                    Logger.Log("No Windows OCR language is installed; automatic secret redaction is off.");
-                _loggedNoEngine = true;
+            if (Engine.Value is not { } engine)
                 return null;
-            }
 
             using var softwareBitmap = ToSoftwareBitmap(copy);
             var result = await engine.RecognizeAsync(softwareBitmap);

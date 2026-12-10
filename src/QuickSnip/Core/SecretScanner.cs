@@ -26,36 +26,36 @@ public static class SecretScanner
     private static readonly Regex[] Patterns =
     {
         // Email addresses.
-        new(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", RegexOptions.Compiled, MatchTimeout),
+        new(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", RegexOptions.None, MatchTimeout),
         // IPv4 with every octet 0 to 255.
-        new(@"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b", RegexOptions.Compiled, MatchTimeout),
+        new(@"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b", RegexOptions.None, MatchTimeout),
         // Vendor key prefixes: OpenAI/Anthropic, GitHub, GitLab, Slack, AWS, Google.
         new(@"\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
             + @"|glpat-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})",
-            RegexOptions.Compiled, MatchTimeout),
+            RegexOptions.None, MatchTimeout),
         // JSON Web Tokens.
-        new(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", RegexOptions.Compiled, MatchTimeout),
+        new(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", RegexOptions.None, MatchTimeout),
         // Authorization headers.
-        new(@"(?i)\bbearer\s+(?<v>[A-Za-z0-9\-._~+/]{16,}=*)", RegexOptions.Compiled, MatchTimeout),
+        new(@"(?i)\bbearer\s+(?<v>[A-Za-z0-9\-._~+/]{16,}=*)", RegexOptions.None, MatchTimeout),
         // PEM private key headers (the base64 body lines are caught by the entropy rule).
-        new(@"-----BEGIN [A-Z ]*PRIVATE KEY-----", RegexOptions.Compiled, MatchTimeout),
+        new(@"-----BEGIN [A-Z ]*PRIVATE KEY-----", RegexOptions.None, MatchTimeout),
         // key = value / key: value where the key names a secret. No \b in front: env names like
         // DB_PASSWORD put an underscore (a word character) before the key. Passwords and PINs
         // may be all digits, so those keys take any value of 4+ characters.
         new(@"(?i)(?<![A-Za-z])(?:pass(?:word|wd|code)?|pwd|pin|secret|client[_\s-]?secret)"
-            + @"[""']?\s*[:=]\s*(?<v>\S{4,})", RegexOptions.Compiled, MatchTimeout),
+            + @"[""']?\s*[:=]\s*(?<v>\S{4,})", RegexOptions.None, MatchTimeout),
         // The softer keys need a letter in the value, so usage counters like "Tokens: 1,234" stay.
         new(@"(?i)(?<![A-Za-z])(?:token|api[_\s-]?key|access[_\s-]?key"
             + @"|connection[_\s-]?string|shared[_\s-]?access[_\s-]?key|account[_\s-]?key|private[_\s-]?key)"
-            + @"[""']?\s*[:=]\s*(?<v>(?=\S*[A-Za-z])\S{4,})", RegexOptions.Compiled, MatchTimeout),
+            + @"[""']?\s*[:=]\s*(?<v>(?=\S*[A-Za-z])\S{4,})", RegexOptions.None, MatchTimeout),
         // Basic auth headers; the value needs a digit or base64 symbol so "Basic Configuration" stays.
-        new(@"(?i)\bbasic\s+(?<v>(?=\S*[0-9+/=])[A-Za-z0-9+/]{12,}=*)", RegexOptions.Compiled, MatchTimeout),
+        new(@"(?i)\bbasic\s+(?<v>(?=\S*[0-9+/=])[A-Za-z0-9+/]{12,}=*)", RegexOptions.None, MatchTimeout),
     };
 
-    private static readonly Regex LongToken = new(@"[A-Za-z0-9+/_=\-]{32,}", RegexOptions.Compiled, MatchTimeout);
+    private static readonly Regex LongToken = new(@"[A-Za-z0-9+/_=\-]{32,}", RegexOptions.None, MatchTimeout);
 
     private static readonly Regex Guid = new(
-        @"^\{?[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}?$", RegexOptions.Compiled, MatchTimeout);
+        @"^\{?[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}?$", RegexOptions.None, MatchTimeout);
 
     public static List<Rectangle> Scan(IEnumerable<OcrLine> lines)
     {

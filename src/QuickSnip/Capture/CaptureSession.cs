@@ -46,13 +46,22 @@ public sealed class CaptureSession
             return;
         // The claim just closed the overlay that had keyboard focus. Without moving focus to the
         // target, Enter and Esc would land in whatever app is underneath.
+        FocusOrCancel(target);
+    }
+
+    /// <summary>
+    /// Gives <paramref name="target"/> keyboard focus or cancels the capture: an unfocused overlay is
+    /// worse than none, because its keys (Esc, Enter, Ctrl+Z) would act in the app underneath.
+    /// </summary>
+    public bool FocusOrCancel(OverlayWindow target)
+    {
         target.Activate();
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(target).Handle;
-        if (!QuickSnip.Interop.ForegroundActivator.EnsureForeground(hwnd))
-        {
-            QuickSnip.Core.Logger.Log("Full-screen overlay could not take foreground; capture cancelled.");
-            Cancel();
-        }
+        if (QuickSnip.Interop.ForegroundActivator.EnsureForeground(
+                new System.Windows.Interop.WindowInteropHelper(target).Handle))
+            return true;
+        QuickSnip.Core.Logger.Log("Overlay could not take foreground; capture cancelled.");
+        Cancel();
+        return false;
     }
 
     public void Cancel() => Finish(null);

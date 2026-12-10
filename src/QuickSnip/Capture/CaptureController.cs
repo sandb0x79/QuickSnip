@@ -21,9 +21,6 @@ public sealed class CaptureController
     /// <summary>Delays offered in the tray's "Delayed capture" menu, in seconds.</summary>
     public static readonly int[] DelayOptionsSeconds = { 3, 5, 10 };
 
-    /// <summary>Raised with the saved file path after a successful capture.</summary>
-    public event Action<string>? CaptureSaved;
-
     /// <summary>Raised with a user-facing message when something went wrong or degraded.</summary>
     public event Action<string>? CaptureWarning;
 
@@ -36,10 +33,10 @@ public sealed class CaptureController
     /// <summary>UI entry point (hotkey or tray click). Reentrant calls while capturing are ignored.</summary>
     public async void StartCapture()
     {
-        // Capturing now supersedes a countdown that has not fired yet.
-        CancelPendingDelay();
         if (_busy)
             return;
+        // Capturing now supersedes a countdown that has not fired yet.
+        CancelPendingDelay();
         _busy = true;
         try
         {
@@ -116,18 +113,10 @@ public sealed class CaptureController
                 w.Show();
             var cursor = System.Windows.Forms.Cursor.Position;
             var underCursor = windows.FirstOrDefault(w => w.ScreenBoundsPx.Contains(cursor)) ?? windows[0];
-            underCursor.Activate();
             // A hook-triggered capture has no foreground rights (the click was swallowed),
             // so Activate() can be refused and Esc/Enter would land in the previous app.
-            if (!ForegroundActivator.EnsureForeground(
-                new System.Windows.Interop.WindowInteropHelper(underCursor).Handle))
-            {
-                // An unfocused overlay is worse than no overlay: its keys (Esc, Enter,
-                // Ctrl+Z) would act inside the hidden app underneath.
-                Logger.Log("Overlay could not take foreground; capture cancelled.");
+            if (!session.FocusOrCancel(underCursor))
                 CaptureWarning?.Invoke("Could not focus the capture overlay; capture cancelled. Try again.");
-                session.Cancel();
-            }
 
             var result = await session.Result;
             if (result is null)
@@ -148,10 +137,11 @@ public sealed class CaptureController
                 CaptureWarning?.Invoke($"Clipboard was busy; capture is saved at {path}");
             if (result.Warning is not null)
                 CaptureWarning?.Invoke(result.Warning);
-            CaptureSaved?.Invoke(path);
         }
         finally
         {
+            // Closes overlays already shown if a later one failed to construct; a no-op after Complete.
+            session.Cancel();
             SystemEvents.DisplaySettingsChanged -= displayChanged;
             foreach (var f in frozen)
                 f.Image.Dispose();

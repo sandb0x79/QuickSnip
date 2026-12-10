@@ -30,7 +30,7 @@ public partial class SettingsWindow : Window
         ApplyContrastBrushes();
         SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
         Closed += (_, _) => SystemParameters.StaticPropertyChanged -= SystemParameters_StaticPropertyChanged;
-        HotkeyBox.Text = settings.HotkeyDisplay;
+        HotkeyBox.Text = settings.Hotkey.Display;
         // Derived, not the persisted display string: a hand-edited json with a null or
         // empty MouseDisplay must not blank the box (or throw) for an active trigger.
         MouseBox.Text = settings.MouseTrigger.IsEnabled
@@ -46,6 +46,8 @@ public partial class SettingsWindow : Window
         SizeCapBox.Text = (cap > 0 ? cap : AppSettings.SuggestedLongEdgeCap).ToString();
         SizeCapBox.IsEnabled = cap > 0;
         AutoRedactCheck.IsChecked = settings.AutoRedactSecrets;
+        if (Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages() is null)
+            OcrMissingNotice.Visibility = Visibility.Visible;
         UpdateCheckBox.IsChecked = settings.CheckForUpdates;
         UpdatePrintScreenPanel();
         _initializing = false;
@@ -82,12 +84,7 @@ public partial class SettingsWindow : Window
             or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
             return; // a bare modifier is not a hotkey; wait for the full combo
 
-        uint mods = 0;
-        var m = Keyboard.Modifiers;
-        if (m.HasFlag(ModifierKeys.Control)) mods |= HotkeyDescriptor.ModControl;
-        if (m.HasFlag(ModifierKeys.Shift)) mods |= HotkeyDescriptor.ModShift;
-        if (m.HasFlag(ModifierKeys.Alt)) mods |= HotkeyDescriptor.ModAlt;
-        if (m.HasFlag(ModifierKeys.Windows)) mods |= HotkeyDescriptor.ModWin;
+        uint mods = ReadModifiers();
 
         // An unmodified ordinary key (say, "a") would be swallowed globally in every app
         // and persisted; only keys that are safe standalone may go modifier-free.
@@ -105,7 +102,7 @@ public partial class SettingsWindow : Window
         if (_hotkeys.Register(candidate))
         {
             _settings.Hotkey = candidate;
-            SettingsStore.Save(_settings);
+            _tray.SaveSettings();
             HotkeyBox.Text = candidate.Display;
             HotkeyError.Visibility = Visibility.Collapsed;
             // RegisterHotKey can report success for PrintScreen while the shell still
@@ -120,11 +117,21 @@ public partial class SettingsWindow : Window
         else
         {
             ShowError(HotkeyError,
-                $"Could not register {candidate.Display}; another app owns it. Keeping {_settings.HotkeyDisplay}.");
+                $"Could not register {candidate.Display}; another app owns it. Keeping {_settings.Hotkey.Display}.");
             bool restored = _hotkeys.Register(_settings.Hotkey);
             _tray.SetHotkeyState(restored);
         }
         UpdatePrintScreenPanel();
+    }
+
+    /// <summary>The held keyboard modifiers as RegisterHotKey MOD_ bits.</summary>
+    private static uint ReadModifiers()
+    {
+        var m = Keyboard.Modifiers;
+        return (m.HasFlag(ModifierKeys.Control) ? HotkeyDescriptor.ModControl : 0)
+            | (m.HasFlag(ModifierKeys.Shift) ? HotkeyDescriptor.ModShift : 0)
+            | (m.HasFlag(ModifierKeys.Alt) ? HotkeyDescriptor.ModAlt : 0)
+            | (m.HasFlag(ModifierKeys.Windows) ? HotkeyDescriptor.ModWin : 0);
     }
 
     private void MouseBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -140,13 +147,7 @@ public partial class SettingsWindow : Window
             return; // left/right keep their normal focus role
 
         e.Handled = true;
-
-        uint mods = 0;
-        var m = Keyboard.Modifiers;
-        if (m.HasFlag(ModifierKeys.Control)) mods |= HotkeyDescriptor.ModControl;
-        if (m.HasFlag(ModifierKeys.Shift)) mods |= HotkeyDescriptor.ModShift;
-        if (m.HasFlag(ModifierKeys.Alt)) mods |= HotkeyDescriptor.ModAlt;
-        if (m.HasFlag(ModifierKeys.Windows)) mods |= HotkeyDescriptor.ModWin;
+        uint mods = ReadModifiers();
 
         // Bare middle-click is paste/close-tab/autoscroll everywhere; side buttons are the
         // feature's whole point, so those may go modifier-free at the user's choice.
@@ -161,7 +162,7 @@ public partial class SettingsWindow : Window
         if (_mouseTrigger.Register(candidate))
         {
             _settings.MouseTrigger = candidate;
-            SettingsStore.Save(_settings);
+            _tray.SaveSettings();
             MouseBox.Text = candidate.Display;
             MouseError.Visibility = Visibility.Collapsed;
         }
@@ -175,7 +176,7 @@ public partial class SettingsWindow : Window
     {
         _mouseTrigger.Register(MouseTriggerDescriptor.None);
         _settings.MouseTrigger = MouseTriggerDescriptor.None;
-        SettingsStore.Save(_settings);
+        _tray.SaveSettings();
         MouseBox.Text = "None";
         MouseError.Visibility = Visibility.Collapsed;
     }
@@ -222,7 +223,7 @@ public partial class SettingsWindow : Window
         if (_settings.SaveFolder.Length == 0 && text == _settings.ResolveSaveFolder())
             return;
         _settings.SaveFolder = text;
-        SettingsStore.Save(_settings);
+        _tray.SaveSettings();
     }
 
     private void PathStyleBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -230,7 +231,7 @@ public partial class SettingsWindow : Window
         if (_initializing)
             return;
         _settings.PathStyle = PathStyleBox.SelectedIndex == 1 ? PathStyle.Wsl : PathStyle.Windows;
-        SettingsStore.Save(_settings);
+        _tray.SaveSettings();
     }
 
     private void SizeCap_Changed(object sender, RoutedEventArgs e)
@@ -248,7 +249,7 @@ public partial class SettingsWindow : Window
             SizeCapBox.Text = cap.ToString();
         }
         _settings.MaxLongEdgePx = cap;
-        SettingsStore.Save(_settings);
+        _tray.SaveSettings();
     }
 
     private void AutoRedactCheck_Changed(object sender, RoutedEventArgs e)
@@ -256,7 +257,7 @@ public partial class SettingsWindow : Window
         if (_initializing)
             return;
         _settings.AutoRedactSecrets = AutoRedactCheck.IsChecked == true;
-        SettingsStore.Save(_settings);
+        _tray.SaveSettings();
     }
 
     private void UpdateCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -264,7 +265,7 @@ public partial class SettingsWindow : Window
         if (_initializing)
             return;
         _settings.CheckForUpdates = UpdateCheckBox.IsChecked == true;
-        SettingsStore.Save(_settings);
+        _tray.SaveSettings();
     }
 
     private bool _revertingStartupCheck;
@@ -278,7 +279,7 @@ public partial class SettingsWindow : Window
         {
             StartupRegistrar.SetEnabled(enabled);
             _settings.LaunchAtStartup = enabled;
-            SettingsStore.Save(_settings);
+            _tray.SaveSettings();
         }
         catch (Exception ex)
         {

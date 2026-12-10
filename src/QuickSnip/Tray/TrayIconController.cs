@@ -21,6 +21,7 @@ public sealed class TrayIconController : IDisposable
     private readonly Icon _normalIcon = IconFactory.Create(warning: false);
     private readonly Icon _warnIcon = IconFactory.Create(warning: true);
     private SettingsWindow? _settingsWindow;
+    private readonly Dictionary<string, Image?> _thumbs = new();
     private readonly ToolStripMenuItem _updateItem;
     private readonly System.Windows.Threading.DispatcherTimer _updateTimer;
     private bool _checkingForUpdates;
@@ -99,10 +100,10 @@ public sealed class TrayIconController : IDisposable
     public void SetHotkeyState(bool registered, string? detail = null)
     {
         _icon.Icon = registered ? _normalIcon : _warnIcon;
-        _icon.Text = registered ? $"QuickSnip ({_settings.HotkeyDisplay})" : "QuickSnip - hotkey not active";
+        _icon.Text = registered ? $"QuickSnip ({_settings.Hotkey.Display})" : "QuickSnip - hotkey not active";
         if (!registered)
             ShowWarning(detail
-                ?? $"Could not register {_settings.HotkeyDisplay}. Open Settings to pick another hotkey.");
+                ?? $"Could not register {_settings.Hotkey.Display}. Open Settings to pick another hotkey.");
     }
 
     public void ShowWarning(string message)
@@ -115,6 +116,13 @@ public sealed class TrayIconController : IDisposable
     {
         _balloonOpensReleases = opensReleases;
         _icon.ShowBalloonTip(6000, "QuickSnip", message, ToolTipIcon.Info);
+    }
+
+    /// <summary>The one place settings are persisted from the UI, so a failed write is never silent.</summary>
+    public void SaveSettings()
+    {
+        if (!SettingsStore.Save(_settings))
+            ShowWarning("Could not save settings; the change lasts until QuickSnip exits. Details are in quicksnip.log.");
     }
 
     public void StartUpdateChecks() => _updateTimer.Start();
@@ -161,7 +169,7 @@ public sealed class TrayIconController : IDisposable
                 if (_settings.LastNotifiedUpdate != shown)
                 {
                     _settings.LastNotifiedUpdate = shown;
-                    SettingsStore.Save(_settings);
+                    SaveSettings();
                 }
             }
         }
@@ -194,8 +202,14 @@ public sealed class TrayIconController : IDisposable
         _recentRoot.DropDownItems.Clear();
         foreach (var item in old)
         {
-            item.Image?.Dispose();
+            item.Image = null; // owned by the cache below
             item.Dispose();
+        }
+        // Thumbnails are cached by path: only new captures are decoded; evicted ones are disposed.
+        foreach (var gone in _thumbs.Keys.Except(_history.Paths).ToList())
+        {
+            _thumbs[gone]?.Dispose();
+            _thumbs.Remove(gone);
         }
 
         if (_history.Paths.Count == 0)
@@ -205,10 +219,9 @@ public sealed class TrayIconController : IDisposable
         }
         foreach (var path in _history.Paths)
         {
-            var item = new ToolStripMenuItem(Path.GetFileNameWithoutExtension(path))
-            {
-                Image = TryThumbnail(path),
-            };
+            if (!_thumbs.TryGetValue(path, out var thumb) && (thumb = TryThumbnail(path)) is not null)
+                _thumbs[path] = thumb; // a failed decode is not cached, so it is retried
+            var item = new ToolStripMenuItem(Path.GetFileNameWithoutExtension(path)) { Image = thumb };
             string captured = path;
             item.Click += (_, _) => ReCopy(captured);
             _recentRoot.DropDownItems.Add(item);
@@ -264,12 +277,14 @@ public sealed class TrayIconController : IDisposable
 
     private void OpenSettings()
     {
-        if (_settingsWindow is { IsLoaded: true })
+        // IsLoaded is false between construction and Loaded, so a fast second click would open a twin.
+        if (_settingsWindow is not null)
         {
             _settingsWindow.Activate();
             return;
         }
         _settingsWindow = new SettingsWindow(_settings, _hotkeys, _mouseTrigger, this);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
     }
 

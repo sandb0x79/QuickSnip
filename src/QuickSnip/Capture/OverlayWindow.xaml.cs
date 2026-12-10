@@ -56,7 +56,10 @@ public partial class OverlayWindow : Window
 
     private Task<List<DrawingRectangle>?>? _scanTask;
     private bool _scanApplied;
+    private bool _scanWaitExpired;
+    private string? _scanWarning;
     private bool _committing;
+    private readonly RectangleGeometry _dimFull = new(), _dimHole = new();
 
     public DrawingRectangle ScreenBoundsPx => _frozen.Screen.Bounds;
 
@@ -73,6 +76,7 @@ public partial class OverlayWindow : Window
             .ToList();
         InitializeComponent();
         ScreenImage.Source = ImageInterop.ToBitmapSource(frozen.Image);
+        DimPath.Data = new CombinedGeometry(GeometryCombineMode.Exclude, _dimFull, _dimHole);
         session.Attach(this);
 
         RootGrid.MouseLeftButtonDown += OnMouseDown;
@@ -419,7 +423,8 @@ public partial class OverlayWindow : Window
         _scanApplied = true;
         if (boxes is null)
         {
-            SetStatus(null); // no OCR language installed; logged once by the detector
+            _scanWarning = "Automatic redaction unavailable: no Windows OCR language installed";
+            SetStatus(_scanWarning);
             return;
         }
         int added = 0;
@@ -447,10 +452,12 @@ public partial class OverlayWindow : Window
         if (_committing || _phase != Phase.Editing)
             return;
         _committing = true;
-        string? warning = null;
+        // A scan can finish before its continuation applies it; apply it here (idempotent).
+        if (_scanTask is { IsCompletedSuccessfully: true } done)
+            ApplyScan(done.Result);
 
         // Enter during a scan waits for it, so a quick Enter still hides what the scan finds.
-        if (_scanTask is { } scan && !_scanApplied)
+        if (_scanTask is { } scan && !_scanApplied && !_scanWaitExpired)
         {
             SetStatus("Finishing secret scan...");
             var finished = await Task.WhenAny(scan, Task.Delay(ScanWaitMs));
@@ -459,8 +466,16 @@ public partial class OverlayWindow : Window
             if (finished == scan && scan.IsCompletedSuccessfully)
                 ApplyScan(scan.Result);
             else
-                warning = "The secret scan did not finish, so nothing was blacked out automatically. Check the capture before sharing it.";
+            {
+                // Saving unscanned is the user's call, not a timeout's: the next Enter confirms it.
+                _scanWaitExpired = true;
+                _committing = false;
+                SetStatus("Secret scan not finished. Press Enter again to save without automatic redaction.");
+                return;
+            }
         }
+        string? warning = _scanTask is null || _scanApplied ? _scanWarning
+            : "The secret scan did not finish, so nothing was blacked out automatically. Check the capture before sharing it.";
 
         // Marks are stored in screen pixels; the composer wants them crop-relative.
         var relative = _marks
@@ -503,15 +518,10 @@ public partial class OverlayWindow : Window
 
     private void UpdateDim()
     {
-        var full = new RectangleGeometry(new Rect(0, 0, RootGrid.ActualWidth, RootGrid.ActualHeight));
+        // Mutated in place: this runs on every mouse move, so no geometry is allocated here.
+        _dimFull.Rect = new Rect(0, 0, RootGrid.ActualWidth, RootGrid.ActualHeight);
         var bright = _phase == Phase.Idle ? _hoverPx : _selectionPx;
-        if (bright.IsEmpty)
-        {
-            DimPath.Data = full;
-            return;
-        }
-        DimPath.Data = new CombinedGeometry(GeometryCombineMode.Exclude, full,
-            new RectangleGeometry(DipFromPx(bright)));
+        _dimHole.Rect = bright.IsEmpty ? new Rect() : DipFromPx(bright); // zero-size hole: all dimmed
     }
 
     private void UpdateSizeBadge(DrawingPoint cursorPx)

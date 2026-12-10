@@ -12,11 +12,46 @@ void Check(string name, bool condition)
     else { failed++; Console.WriteLine($"* FAIL  {name}"); }
 }
 
+// Sizes written into the exe icon; Explorer picks the closest for each view.
+int[] IcoSizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
+
+// Writes a multi-size .ico with PNG-compressed entries (supported since Windows Vista).
+static void WriteIco(Stream output, IReadOnlyList<int> sizes)
+{
+    var images = sizes.Select(s =>
+    {
+        using var bmp = LogoRenderer.Render(s);
+        using var ms = new MemoryStream();
+        bmp.Save(ms, ImageFormat.Png);
+        return (Size: s, Png: ms.ToArray());
+    }).ToList();
+
+    using var w = new BinaryWriter(output, System.Text.Encoding.UTF8, leaveOpen: true);
+    w.Write((ushort)0);            // reserved
+    w.Write((ushort)1);            // type: icon
+    w.Write((ushort)images.Count);
+    int offset = 6 + 16 * images.Count;
+    foreach (var (size, png) in images)
+    {
+        w.Write((byte)(size >= 256 ? 0 : size)); // 0 means 256
+        w.Write((byte)(size >= 256 ? 0 : size));
+        w.Write((byte)0);          // palette colors
+        w.Write((byte)0);          // reserved
+        w.Write((ushort)1);        // color planes
+        w.Write((ushort)32);       // bits per pixel
+        w.Write(png.Length);
+        w.Write(offset);
+        offset += png.Length;
+    }
+    foreach (var (_, png) in images)
+        w.Write(png);
+}
+
 // Asset generator mode: regenerates the exe icon from LogoRenderer (see README, "Logo").
 if (args.Length == 2 && args[0] == "--write-icon")
 {
     using var icoFile = File.Create(args[1]);
-    LogoRenderer.WriteIco(icoFile, LogoRenderer.IcoSizes);
+    WriteIco(icoFile, IcoSizes);
     Console.WriteLine($"Wrote {args[1]}");
     return;
 }
@@ -52,26 +87,26 @@ Console.WriteLine("ImageComposer");
     using (var g = Graphics.FromImage(source))
         g.Clear(Color.White);
 
-    using var cropped = ImageComposer.Compose(source, new Rectangle(2, 2, 6, 6), Array.Empty<Rectangle>());
+    using var cropped = ImageComposer.Compose(source, new Rectangle(2, 2, 6, 6), Array.Empty<Annotation>());
     Check("crop size", cropped.Width == 6 && cropped.Height == 6);
     Check("crop keeps pixels", cropped.GetPixel(0, 0).ToArgb() == Color.White.ToArgb());
 
     using var redacted = ImageComposer.Compose(source, new Rectangle(2, 2, 6, 6),
-        new[] { new Rectangle(1, 1, 2, 2) });
+        new[] { Annotation.Redaction(new Rectangle(1, 1, 2, 2)) });
     Check("redacted pixel is black", redacted.GetPixel(1, 1).ToArgb() == Color.Black.ToArgb());
     Check("pixel outside redaction untouched", redacted.GetPixel(4, 4).ToArgb() == Color.White.ToArgb());
 
     using var overflowRedact = ImageComposer.Compose(source, new Rectangle(2, 2, 6, 6),
-        new[] { new Rectangle(4, 4, 50, 50) });
+        new[] { Annotation.Redaction(new Rectangle(4, 4, 50, 50)) });
     Check("overflowing redaction is clamped", overflowRedact.GetPixel(5, 5).ToArgb() == Color.Black.ToArgb());
 
-    using var clampedCrop = ImageComposer.Compose(source, new Rectangle(8, 8, 10, 10), Array.Empty<Rectangle>());
+    using var clampedCrop = ImageComposer.Compose(source, new Rectangle(8, 8, 10, 10), Array.Empty<Annotation>());
     Check("overflowing crop is clamped", clampedCrop.Width == 2 && clampedCrop.Height == 2);
 
     // Crop origin clamped from (-2,-2) to (0,0): the redaction at crop-relative (2,2)
     // targets screen pixel (0,0) and must land there after the shift.
     using var originClamped = ImageComposer.Compose(source, new Rectangle(-2, -2, 6, 6),
-        new[] { new Rectangle(2, 2, 2, 2) });
+        new[] { Annotation.Redaction(new Rectangle(2, 2, 2, 2)) });
     Check("clamped-origin redaction lands on the same screen pixels",
         originClamped.GetPixel(0, 0).ToArgb() == Color.Black.ToArgb()
         && originClamped.GetPixel(1, 1).ToArgb() == Color.Black.ToArgb()
@@ -82,11 +117,11 @@ Console.WriteLine("ImageComposer");
     using (var g = Graphics.FromImage(alphaSource))
         g.Clear(Color.White);
     alphaSource.SetPixel(1, 1, Color.FromArgb(0, 0, 0, 0));
-    using var flattened = ImageComposer.Compose(alphaSource, new Rectangle(0, 0, 4, 4), Array.Empty<Rectangle>());
+    using var flattened = ImageComposer.Compose(alphaSource, new Rectangle(0, 0, 4, 4), Array.Empty<Annotation>());
     Check("zero-alpha pixel becomes opaque", flattened.GetPixel(1, 1).A == 255);
 
     bool threw = false;
-    try { ImageComposer.Compose(source, new Rectangle(50, 50, 5, 5), Array.Empty<Rectangle>()); }
+    try { ImageComposer.Compose(source, new Rectangle(50, 50, 5, 5), Array.Empty<Annotation>()); }
     catch (ArgumentException) { threw = true; }
     Check("off-screen crop throws", threw);
 }
@@ -145,12 +180,18 @@ Console.WriteLine("Settings round-trip");
         };
         s.MouseTrigger = new MouseTriggerDescriptor(MouseTriggerButton.XButton1,
             HotkeyDescriptor.ModControl, "Ctrl+Mouse4");
-        SettingsStore.Save(s, tempPath);
+        Check("save reports success", SettingsStore.Save(s, tempPath) && !File.Exists(tempPath + ".tmp"));
         var loaded = SettingsStore.Load(tempPath);
         Check("hotkey survives", loaded.Hotkey == s.Hotkey);
         Check("folder survives", loaded.SaveFolder == s.SaveFolder);
         Check("startup flag survives", loaded.LaunchAtStartup);
         Check("mouse trigger survives", loaded.MouseTrigger == s.MouseTrigger);
+
+        File.WriteAllText(tempPath, """{"SaveFolder":null,"HotkeyDisplay":null,"MouseDisplay":null,"LastNotifiedUpdate":null}""");
+        var nulls = SettingsStore.Load(tempPath);
+        Check("hand-edited null strings load as empty", nulls.SaveFolder == "" && nulls.HotkeyDisplay == ""
+            && nulls.MouseDisplay == "" && nulls.LastNotifiedUpdate == "");
+        Check("null folder resolves to the default", nulls.ResolveSaveFolder().EndsWith(Path.Combine("Pictures", "QuickSnip")));
     }
     finally
     {
@@ -174,6 +215,19 @@ Console.WriteLine("Settings round-trip");
         junkMods.MouseTrigger.Modifiers == HotkeyDescriptor.ModControl);
     Check("default folder is Pictures\\QuickSnip",
         defaults.ResolveSaveFolder().EndsWith(Path.Combine("Pictures", "QuickSnip")));
+    Check("drive-relative folder is refused", new AppSettings { SaveFolder = @"C:Shots" }.ResolveSaveFolder() != @"C:Shots");
+    Check("current-drive folder is refused", new AppSettings { SaveFolder = @"\Shots" }.ResolveSaveFolder() != @"\Shots");
+    Check("absolute folder is kept", new AppSettings { SaveFolder = @" D:\Shots " }.ResolveSaveFolder() == @"D:\Shots");
+
+    Check("hand-edited bare ordinary key falls back to the default",
+        new AppSettings { HotkeyModifiers = 0, HotkeyVirtualKey = 0x41, HotkeyDisplay = "A" }.Hotkey == HotkeyDescriptor.Default);
+    Check("unknown hotkey modifier bits alone fall back to the default",
+        new AppSettings { HotkeyModifiers = 0xFF00, HotkeyVirtualKey = 0x41 }.Hotkey == HotkeyDescriptor.Default);
+    Check("hotkey modifier bits are masked",
+        new AppSettings { HotkeyModifiers = 0xFF02, HotkeyVirtualKey = 0x41 }.Hotkey.Modifiers == HotkeyDescriptor.ModControl);
+    Check("bare Pause and F13 stay as configured",
+        new AppSettings { HotkeyModifiers = 0, HotkeyVirtualKey = 0x13 }.Hotkey.VirtualKey == 0x13
+        && new AppSettings { HotkeyModifiers = 0, HotkeyVirtualKey = 0x7C }.Hotkey.VirtualKey == 0x7C);
 }
 
 Console.WriteLine("Hotkey display");
@@ -345,11 +399,11 @@ Console.WriteLine("LogoRenderer");
     Check("warning tile is red", warn.GetPixel(16, 3).ToArgb() == LogoRenderer.WarningTile.ToArgb());
 
     using var ms = new MemoryStream();
-    LogoRenderer.WriteIco(ms, LogoRenderer.IcoSizes);
+    WriteIco(ms, IcoSizes);
     var bytes = ms.ToArray();
     Check("ico header type is icon", BitConverter.ToUInt16(bytes, 2) == 1);
-    Check("ico has every size", BitConverter.ToUInt16(bytes, 4) == LogoRenderer.IcoSizes.Length);
-    int lastEntry = 6 + 16 * (LogoRenderer.IcoSizes.Length - 1);
+    Check("ico has every size", BitConverter.ToUInt16(bytes, 4) == IcoSizes.Length);
+    int lastEntry = 6 + 16 * (IcoSizes.Length - 1);
     Check("256 px entry is written as 0", bytes[lastEntry] == 0);
     int lastOffset = BitConverter.ToInt32(bytes, lastEntry + 12);
     int lastLength = BitConverter.ToInt32(bytes, lastEntry + 8);

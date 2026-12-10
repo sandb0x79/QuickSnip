@@ -13,17 +13,24 @@ public static class ScreenFreezer
     public static List<FrozenScreen> FreezeAll()
     {
         var result = new List<FrozenScreen>();
-        foreach (var screen in Screen.AllScreens)
+        try
         {
-            var b = screen.Bounds;
-            // XRGB, no alpha channel: GDI screen grabs can contain stray zero-alpha pixels
-            // that would otherwise survive as transparent holes in the output.
-            var bitmap = new Bitmap(b.Width, b.Height, PixelFormat.Format32bppRgb);
-            using (var g = Graphics.FromImage(bitmap))
+            foreach (var screen in Screen.AllScreens)
             {
+                var b = screen.Bounds;
+                // XRGB, no alpha channel: GDI screen grabs can contain stray zero-alpha pixels
+                // that would otherwise survive as transparent holes in the output.
+                var bitmap = new Bitmap(b.Width, b.Height, PixelFormat.Format32bppRgb);
+                result.Add(new FrozenScreen(screen, bitmap)); // added first so the catch disposes it
+                using var g = Graphics.FromImage(bitmap);
                 g.CopyFromScreen(b.Location, Point.Empty, b.Size);
             }
-            result.Add(new FrozenScreen(screen, bitmap));
+        }
+        catch
+        {
+            // Full-monitor bitmaps are large; a failed grab (secure desktop, OOM) must not leak them.
+            result.ForEach(f => f.Image.Dispose());
+            throw;
         }
         if (result.Count == 0)
             throw new InvalidOperationException("No monitors found to capture.");

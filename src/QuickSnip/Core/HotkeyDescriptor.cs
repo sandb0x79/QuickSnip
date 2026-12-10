@@ -7,6 +7,7 @@ public readonly record struct HotkeyDescriptor(uint Modifiers, uint VirtualKey, 
     public const uint ModControl = 0x0002;
     public const uint ModShift = 0x0004;
     public const uint ModWin = 0x0008;
+    public const uint ModMask = ModAlt | ModControl | ModShift | ModWin;
     public const uint VkSnapshot = 0x2C; // PrintScreen
 
     public static HotkeyDescriptor Default => new(0, VkSnapshot, "PrintScreen");

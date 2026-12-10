@@ -137,6 +137,9 @@
                 <CheckBox x:Name="AutoRedactCheck"
                           Content="_Automatically black out secrets found in captures"
                           Checked="AutoRedactCheck_Changed" Unchecked="AutoRedactCheck_Changed"/>
+                <TextBlock x:Name="OcrMissingNotice" Foreground="{DynamicResource ErrorBrush}" FontSize="12"
+                           Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                           Text="Unavailable: no Windows OCR language is installed. Add one under Settings, Time and language, Language."/>
                 <TextBlock Text="Reads the capture's text on this PC (Windows OCR, nothing is uploaded) and boxes keys, tokens, passwords, emails and IP addresses. Best effort: always look before you share."
                            Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
                            FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>

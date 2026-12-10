@@ -2,8 +2,6 @@ using System.Collections.Specialized;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
-using System.Windows.Media.Imaging;
 using QuickSnip.Core;
 
 namespace QuickSnip.Interop;
@@ -15,11 +13,6 @@ namespace QuickSnip.Interop;
 /// </summary>
 public static class ClipboardWriter
 {
-    // WPF's SetDataObject already retries 10x100ms internally before throwing, so a couple
-    // of outer attempts is plenty; more would freeze the UI thread for seconds.
-    private const int Attempts = 3;
-    private const int RetryDelayMs = 100;
-
     public static bool TrySet(Bitmap image, string filePath, PathStyle pathStyle)
     {
         var data = new DataObject();
@@ -27,20 +20,17 @@ public static class ClipboardWriter
         data.SetText(PathFormatter.ForClipboard(filePath, pathStyle));
         data.SetFileDropList(new StringCollection { filePath });
 
-        // Another process can hold the clipboard open; retry briefly before giving up.
-        for (int i = 0; i < Attempts; i++)
+        // Another process can hold the clipboard open; WPF's SetDataObject already retries
+        // 10x100ms internally, so an outer retry would only freeze the UI thread longer.
+        try
         {
-            try
-            {
-                Clipboard.SetDataObject(data, copy: true);
-                return true;
-            }
-            catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException)
-            {
-                Logger.Log($"Clipboard busy (attempt {i + 1}/{Attempts}): {ex.Message}");
-                Thread.Sleep(RetryDelayMs);
-            }
+            Clipboard.SetDataObject(data, copy: true);
+            return true;
         }
-        return false;
+        catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException)
+        {
+            Logger.Log($"Clipboard busy: {ex.Message}");
+            return false;
+        }
     }
 }

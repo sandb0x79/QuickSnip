@@ -28,6 +28,22 @@ public partial class App : Application
             return;
         }
 
+        try
+        {
+            Initialize();
+        }
+        catch (Exception ex)
+        {
+            // Without this the process lives on with no tray icon, holding the mutex, so every
+            // later launch reports "already running". OnExit releases the mutex.
+            Logger.Log("Startup failed", ex);
+            MessageBox.Show($"QuickSnip could not start: {ex.Message}", "QuickSnip");
+            Shutdown(1);
+        }
+    }
+
+    private void Initialize()
+    {
         DispatcherUnhandledException += OnDispatcherException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Logger.Log($"Fatal (terminating={args.IsTerminating})", args.ExceptionObject as Exception

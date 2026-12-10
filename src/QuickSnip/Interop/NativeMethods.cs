@@ -79,7 +79,6 @@ internal static class NativeMethods
 
     public static readonly IntPtr HwndTopmost = new(-1);
     public const uint SwpShowWindow = 0x0040;
-    public const uint SwpNoActivate = 0x0010;
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);

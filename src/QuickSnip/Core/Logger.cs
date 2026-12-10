@@ -8,9 +8,10 @@ public static class Logger
     private static readonly object Gate = new();
     private const long MaxLogBytes = 512 * 1024;
 
-    public static string LogPath =>
+    public static readonly string LogPath =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                      "QuickSnip", "quicksnip.log");
+    private static bool _dirCreated;
 
     public static void Log(string message)
     {
@@ -18,7 +19,8 @@ public static class Logger
         {
             lock (Gate)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+                if (!_dirCreated)
+                    _dirCreated = Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!).Exists;
                 if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes)
                     File.WriteAllText(LogPath,
                         $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Log truncated after exceeding {MaxLogBytes / 1024} KB.{Environment.NewLine}");

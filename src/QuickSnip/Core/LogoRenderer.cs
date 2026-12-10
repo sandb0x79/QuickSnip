@@ -1,7 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.IO;
 
 namespace QuickSnip.Core;
 
@@ -16,9 +15,6 @@ public static class LogoRenderer
     public static readonly Color Amber = Color.FromArgb(0xFF, 0xC8, 0x57);
     public static readonly Color WarningTile = Color.FromArgb(0xC0, 0x39, 0x2B);
     public static readonly Color TileEdge = Color.FromArgb(0x5A, 0x62, 0x70);
-
-    /// <summary>Sizes written into the exe icon; Explorer picks the closest for each view.</summary>
-    public static readonly int[] IcoSizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
 
     /// <param name="warning">Red tile with white brackets: the tray's "hotkey not active" state.</param>
     public static Bitmap Render(int size, bool warning = false)
@@ -69,38 +65,6 @@ public static class LogoRenderer
             g.DrawPath(outline, barPath);
         }
         return bmp;
-    }
-
-    /// <summary>Writes a multi-size .ico with PNG-compressed entries (supported since Windows Vista).</summary>
-    public static void WriteIco(Stream output, IReadOnlyList<int> sizes)
-    {
-        var images = sizes.Select(s =>
-        {
-            using var bmp = Render(s);
-            using var ms = new MemoryStream();
-            bmp.Save(ms, ImageFormat.Png);
-            return (Size: s, Png: ms.ToArray());
-        }).ToList();
-
-        using var w = new BinaryWriter(output, System.Text.Encoding.UTF8, leaveOpen: true);
-        w.Write((ushort)0);            // reserved
-        w.Write((ushort)1);            // type: icon
-        w.Write((ushort)images.Count);
-        int offset = 6 + 16 * images.Count;
-        foreach (var (size, png) in images)
-        {
-            w.Write((byte)(size >= 256 ? 0 : size)); // 0 means 256
-            w.Write((byte)(size >= 256 ? 0 : size));
-            w.Write((byte)0);          // palette colors
-            w.Write((byte)0);          // reserved
-            w.Write((ushort)1);        // color planes
-            w.Write((ushort)32);       // bits per pixel
-            w.Write(png.Length);
-            w.Write(offset);
-            offset += png.Length;
-        }
-        foreach (var (_, png) in images)
-            w.Write(png);
     }
 
     private static GraphicsPath RoundedRect(RectangleF r, float radius)

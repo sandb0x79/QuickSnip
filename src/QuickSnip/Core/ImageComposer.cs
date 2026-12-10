@@ -12,10 +12,6 @@ public static class ImageComposer
     public const int HighlightBorderPx = 2;
     public static readonly Color ArrowColor = Color.FromArgb(229, 57, 53);
 
-    /// <summary>Redaction-only form, kept for callers that have no other marks.</summary>
-    public static Bitmap Compose(Bitmap source, Rectangle cropPx, IReadOnlyList<Rectangle> redactionsPx) =>
-        Compose(source, cropPx, redactionsPx.Select(Annotation.Redaction).ToList());
-
     /// <param name="source">Frozen full-monitor bitmap.</param>
     /// <param name="cropPx">Selection in source pixel coordinates.</param>
     /// <param name="annotations">Marks in cropped-image coordinates (relative to cropPx origin).</param>

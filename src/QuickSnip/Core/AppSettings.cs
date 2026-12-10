@@ -51,7 +51,16 @@ public class AppSettings
     [JsonIgnore]
     public HotkeyDescriptor Hotkey
     {
-        get => new(HotkeyModifiers, HotkeyVirtualKey, HotkeyDisplay);
+        get
+        {
+            // A hand-edited file must not bypass the settings UI's rule: only PrintScreen,
+            // Pause and F13 to F24 may go modifier-free, or the key is swallowed in every app.
+            uint mods = HotkeyModifiers & HotkeyDescriptor.ModMask;
+            bool standalone = HotkeyVirtualKey is HotkeyDescriptor.VkSnapshot or 0x13 or (>= 0x7C and <= 0x87);
+            return mods == 0 && !standalone
+                ? HotkeyDescriptor.Default
+                : new(mods, HotkeyVirtualKey, HotkeyDisplay);
+        }
         set
         {
             HotkeyModifiers = value.Modifiers;
@@ -70,8 +79,7 @@ public class AppSettings
             var button = Enum.IsDefined(typeof(MouseTriggerButton), MouseButton)
                 ? (MouseTriggerButton)MouseButton
                 : MouseTriggerButton.None;
-            uint mods = MouseModifiers & (HotkeyDescriptor.ModAlt | HotkeyDescriptor.ModControl
-                | HotkeyDescriptor.ModShift | HotkeyDescriptor.ModWin);
+            uint mods = MouseModifiers & HotkeyDescriptor.ModMask;
             // The settings UI refuses a bare middle trigger (it would eat middle-click
             // system-wide); a hand-edited file must not bypass that rule.
             if (button == MouseTriggerButton.Middle && mods == 0)
@@ -88,11 +96,12 @@ public class AppSettings
 
     public string ResolveSaveFolder()
     {
-        string configured = SaveFolder?.Trim() ?? "";
-        if (configured.Length > 0 && Path.IsPathRooted(configured))
+        string configured = SaveFolder.Trim();
+        // Rooted is not enough: "\Shots" and "C:Shots" depend on the current drive or folder.
+        if (Path.IsPathFullyQualified(configured))
             return configured;
         if (configured.Length > 0)
-            Logger.Log($"Ignoring non-rooted SaveFolder '{configured}'; using the default folder.");
+            Logger.Log($"Ignoring non-absolute SaveFolder '{configured}'; using the default folder.");
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "QuickSnip");
     }
 }
@@ -108,22 +117,42 @@ public static class SettingsStore
     public static AppSettings Load(string? path = null)
     {
         path ??= DefaultPath;
+        AppSettings? settings = null;
         try
         {
             if (File.Exists(path))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options) ?? new AppSettings();
+                settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options);
         }
         catch (Exception ex)
         {
             Logger.Log($"Settings load failed, using defaults: {ex.Message}");
         }
-        return new AppSettings();
+        settings ??= new AppSettings();
+        // A hand-edited null must not reach callers that read .Length or .Trim().
+        settings.SaveFolder ??= "";
+        settings.HotkeyDisplay ??= "";
+        settings.MouseDisplay ??= "";
+        settings.LastNotifiedUpdate ??= "";
+        return settings;
     }
 
-    public static void Save(AppSettings settings, string? path = null)
+    /// <summary>Writes a temp file and swaps it in, so a failed write never truncates the settings.
+    /// Never throws: returns false and logs, and the caller shows the warning.</summary>
+    public static bool Save(AppSettings settings, string? path = null)
     {
         path ??= DefaultPath;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(settings, Options));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(settings, Options));
+            File.Move(tmp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("Settings save failed", ex);
+            return false;
+        }
     }
 }
