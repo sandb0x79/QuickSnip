@@ -19,7 +19,8 @@ The paste target picks whichever format it understands. One capture, paste anywh
 - WSL path style for pasting into WSL shells, and an optional size cap for LLM image limits
 - Recent captures in the tray menu for re-copying
 - Per-monitor DPI correct on mixed-DPI multi-monitor setups
-- No NuGet dependencies, no network access, no telemetry
+- Update check: once a day it asks GitHub for the latest release number and shows a tray balloon when there is a newer one (turn it off in Settings)
+- No NuGet dependencies, no telemetry; the update check is the only network call
 
 ## Install
 
@@ -30,7 +31,7 @@ Requires Windows 10 version 2004 or later, 64-bit.
 3. SmartScreen may warn the first time because the exe is not code-signed: click "More info", then "Run anyway".
 4. To start it with Windows, turn on launch-at-startup in the tray icon's Settings.
 
-To update, quit QuickSnip from the tray, replace the exe with the newer download, and start it again.
+QuickSnip tells you when a newer release is out: a tray balloon (once per version) and an "Update available" item at the top of the tray menu, both of which open the Releases page. "Check for updates" in the tray menu checks on demand and shows the version you have. To update, quit QuickSnip from the tray, replace the exe with the newer download, and start it again.
 
 ## Build and run
 
@@ -91,6 +92,8 @@ Captures save to `Pictures\QuickSnip` as `QuickSnip 2026-08-11 14.32.05.png` (co
 A configured mouse trigger is swallowed system-wide while QuickSnip runs (the button stops doing its normal job in other apps), so bare side buttons are allowed but the middle button requires a modifier. Clear it in Settings to give the button back.
 
 If Windows is routing PrintScreen to its own Snipping Tool, the tray icon shows a warning state and Settings offers a one-click "Free up PrintScreen" fix (it sets `PrintScreenKeyForSnippingEnabled=0` under `HKCU\Control Panel\Keyboard`; reversible in Windows Settings > Accessibility > Keyboard).
+
+The update check sends one HTTPS request to `api.github.com` for this repository's latest release, a minute after start and then daily; it sends only the QuickSnip version (GitHub also sees your IP address), no captures or settings, and downloads nothing. The tray's "Check for updates" makes the same request on demand, even with the daily check off. Untick "Check GitHub for a newer version" in Settings to stop it.
 
 Settings live at `%APPDATA%\QuickSnip\settings.json`; errors log to `%APPDATA%\QuickSnip\quicksnip.log`.
 

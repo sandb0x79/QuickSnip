@@ -28,6 +28,12 @@ public class AppSettings
 
     public bool AutoRedactSecrets { get; set; } = true;
 
+    /// <summary>Daily check of GitHub for a newer release; the app's only network use.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>The last release ("v2.1.0") an automatic check announced, so it balloons once.</summary>
+    public string LastNotifiedUpdate { get; set; } = "";
+
     public const int MinLongEdgeCap = 256;
     public const int SuggestedLongEdgeCap = 1568;
 

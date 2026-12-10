@@ -52,6 +52,7 @@ public partial class App : Application
         _mouseTrigger = new MouseTriggerHook();
         _mouseTrigger.TriggerPressed += controller.StartCapture;
         _tray = new TrayIconController(settings, history, controller, _hotkeys, _mouseTrigger);
+        _tray.StartUpdateChecks();
 
         // The Run key is the source of truth for launch-at-startup; mirror it into settings
         // so the Settings toggle shows what Windows will actually do at logon.

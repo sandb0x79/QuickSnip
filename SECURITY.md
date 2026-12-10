@@ -1,6 +1,6 @@
 # Security
 
-QuickSnip runs locally, makes no network calls, and keeps captures on your own disk. Automatic secret redaction is best effort and depends on OCR accuracy, so always look at a capture before you share it.
+QuickSnip runs locally and keeps captures on your own disk. Its only network use is the update check (daily, which can be turned off in Settings, or on demand from the tray menu). It asks GitHub's API for the latest release number and sends only the QuickSnip version; GitHub also sees your IP address. Automatic secret redaction is best effort and depends on OCR accuracy, so always look at a capture before you share it.
 
 ## Reporting a problem
 

@@ -11,17 +11,35 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
+      # gh uses GH_TOKEN below; keep the write token out of .git/config while repo code runs.
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
+      # The exe's version comes from the tag, so the in-app update check compares like
+      # with like. Only plain vMAJOR.MINOR.PATCH tags publish.
+      - name: Read version from tag
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v([0-9]+\.[0-9]+\.[0-9]+)$') {
+            Write-Error "Tag '$env:GITHUB_REF_NAME' is not vMAJOR.MINOR.PATCH"
+            exit 1
+          }
+          "number=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
       - name: Core test harness
         run: dotnet run -c Release --project tests/QuickSnip.Core.Tests
 
       - name: Publish single-file exe
-        run: dotnet publish src/QuickSnip -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+        env:
+          VERSION: ${{ steps.version.outputs.number }}
+        shell: pwsh
+        run: dotnet publish src/QuickSnip -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true "-p:Version=$env:VERSION" -o publish
 
       - name: Create release
         shell: pwsh

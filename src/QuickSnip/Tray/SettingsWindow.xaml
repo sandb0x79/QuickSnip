@@ -149,6 +149,17 @@
                       Checked="StartupCheck_Changed" Unchecked="StartupCheck_Changed"/>
         </GroupBox>
 
+        <GroupBox Header="Updates" Padding="10" Margin="0,10,0,0">
+            <StackPanel>
+                <CheckBox x:Name="UpdateCheckBox"
+                          Content="Check GitHub for a _newer version once a day"
+                          Checked="UpdateCheckBox_Changed" Unchecked="UpdateCheckBox_Changed"/>
+                <TextBlock Text="Asks GitHub for the latest release number. Only the QuickSnip version is sent (GitHub also sees your IP address); no captures or settings. Nothing is downloaded or installed for you. Check by hand any time from the tray menu."
+                           Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                           FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </GroupBox>
+
         <Button Content="Close" HorizontalAlignment="Right" Padding="16,5" Margin="0,14,0,0"
                 IsCancel="True" Click="CloseButton_Click"/>
     </StackPanel>

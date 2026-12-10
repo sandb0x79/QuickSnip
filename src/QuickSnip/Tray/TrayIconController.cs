@@ -21,6 +21,12 @@ public sealed class TrayIconController : IDisposable
     private readonly Icon _normalIcon = IconFactory.Create(warning: false);
     private readonly Icon _warnIcon = IconFactory.Create(warning: true);
     private SettingsWindow? _settingsWindow;
+    private readonly ToolStripMenuItem _updateItem;
+    private readonly System.Windows.Threading.DispatcherTimer _updateTimer;
+    private bool _checkingForUpdates;
+    // NotifyIcon raises BalloonTipClicked for whichever balloon is showing; only the
+    // update balloon should open the releases page.
+    private bool _balloonOpensReleases;
 
     public TrayIconController(AppSettings settings, CaptureHistory history,
                               CaptureController controller, HotkeyManager hotkeys,
@@ -33,6 +39,11 @@ public sealed class TrayIconController : IDisposable
         _mouseTrigger = mouseTrigger;
 
         var menu = new ContextMenuStrip();
+        _updateItem = new ToolStripMenuItem("Update available", null, (_, _) => OpenReleasesPage())
+        {
+            Visible = false,
+        };
+        menu.Items.Add(_updateItem);
         menu.Items.Add(new ToolStripMenuItem("Capture now", null,
             (_, _) => _controller.StartCaptureAfterMenuCloses()));
         menu.Items.Add(new ToolStripSeparator());
@@ -41,6 +52,9 @@ public sealed class TrayIconController : IDisposable
         menu.Items.Add(new ToolStripMenuItem("Open screenshots folder", null, (_, _) => OpenFolder()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings()));
+        menu.Items.Add(new ToolStripMenuItem(
+            $"Check for updates ({UpdateCheck.Display(UpdateCheck.CurrentVersion)})", null,
+            async (_, _) => await CheckForUpdatesAsync(manual: true)));
         menu.Items.Add(new ToolStripMenuItem("Exit", null,
             (_, _) => System.Windows.Application.Current.Shutdown()));
 
@@ -52,6 +66,22 @@ public sealed class TrayIconController : IDisposable
             ContextMenuStrip = menu,
         };
         _icon.DoubleClick += (_, _) => _controller.StartCapture();
+        _icon.BalloonTipClicked += (_, _) =>
+        {
+            if (_balloonOpensReleases)
+                OpenReleasesPage();
+        };
+        _icon.BalloonTipClosed += (_, _) => _balloonOpensReleases = false;
+
+        // First check shortly after start (not during logon churn), then daily. Each tick
+        // re-reads the setting, so turning it off in Settings takes effect without a restart.
+        _updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = UpdateCheck.FirstCheckDelay };
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Interval = UpdateCheck.CheckInterval;
+            if (_settings.CheckForUpdates)
+                await CheckForUpdatesAsync(manual: false);
+        };
 
         _history.Changed += RefreshRecent;
         _controller.CaptureWarning += ShowWarning;
@@ -67,8 +97,88 @@ public sealed class TrayIconController : IDisposable
                 ?? $"Could not register {_settings.HotkeyDisplay}. Open Settings to pick another hotkey.");
     }
 
-    public void ShowWarning(string message) =>
+    public void ShowWarning(string message)
+    {
+        _balloonOpensReleases = false;
         _icon.ShowBalloonTip(4000, "QuickSnip", message, ToolTipIcon.Warning);
+    }
+
+    private void ShowInfo(string message, bool opensReleases = false)
+    {
+        _balloonOpensReleases = opensReleases;
+        _icon.ShowBalloonTip(6000, "QuickSnip", message, ToolTipIcon.Info);
+    }
+
+    public void StartUpdateChecks() => _updateTimer.Start();
+
+    /// <summary>
+    /// Automatic checks are silent unless a version is new to this user; a manual check
+    /// always reports its result. Never throws: the menu and timer call it fire-and-forget.
+    /// </summary>
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (_checkingForUpdates)
+        {
+            if (manual)
+                ShowInfo("Already checking for updates.");
+            return;
+        }
+        _checkingForUpdates = true;
+        try
+        {
+            var current = UpdateCheck.CurrentVersion;
+            var latest = await UpdateClient.FetchLatestAsync();
+            if (latest is null)
+            {
+                if (manual)
+                    ShowWarning("Could not check for updates. Details are in quicksnip.log.");
+                return;
+            }
+
+            if (!UpdateCheck.IsNewer(latest, current))
+            {
+                _updateItem.Visible = false;
+                if (manual)
+                    ShowInfo($"QuickSnip {UpdateCheck.Display(current)} is up to date.");
+                return;
+            }
+
+            string shown = UpdateCheck.Display(latest);
+            _updateItem.Text = $"Update available: {shown}...";
+            _updateItem.Visible = true;
+            if (manual || UpdateCheck.ShouldNotify(latest, current, _settings.LastNotifiedUpdate))
+            {
+                ShowInfo($"QuickSnip {shown} is available (you have {UpdateCheck.Display(current)}). "
+                    + "Click here to open the download page.", opensReleases: true);
+                if (_settings.LastNotifiedUpdate != shown)
+                {
+                    _settings.LastNotifiedUpdate = shown;
+                    SettingsStore.Save(_settings);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("Update check handling failed", ex);
+        }
+        finally
+        {
+            _checkingForUpdates = false;
+        }
+    }
+
+    private void OpenReleasesPage()
+    {
+        try
+        {
+            // A fixed https URL, shell-opened in the default browser.
+            Process.Start(new ProcessStartInfo(UpdateCheck.ReleasesPage) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Logger.Log("Open releases page failed", ex);
+        }
+    }
 
     private void RefreshRecent()
     {
@@ -157,6 +267,7 @@ public sealed class TrayIconController : IDisposable
 
     public void Dispose()
     {
+        _updateTimer.Stop();
         _icon.Visible = false;
         _icon.Dispose();
         _normalIcon.Dispose();

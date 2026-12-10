@@ -160,6 +160,8 @@ Console.WriteLine("Settings round-trip");
     var defaults = SettingsStore.Load(Path.Combine(Path.GetTempPath(), "QuickSnipTests", "does-not-exist.json"));
     Check("missing file gives defaults", defaults.Hotkey == HotkeyDescriptor.Default);
     Check("mouse trigger defaults to disabled", !defaults.MouseTrigger.IsEnabled);
+    Check("update check defaults on", defaults.CheckForUpdates);
+    Check("no update announced by default", defaults.LastNotifiedUpdate == "");
 
     var outOfRange = new AppSettings { MouseButton = 9, MouseModifiers = 0, MouseDisplay = "???" };
     Check("out-of-range stored button degrades to disabled", !outOfRange.MouseTrigger.IsEnabled);
@@ -381,6 +383,45 @@ Console.WriteLine("SecretDetector (Windows OCR, end to end)");
         Check("ocr boxed exactly the password line", boxes.Count == 1);
         Check("ocr box sits on the password line in page pixels",
             boxes.Count == 1 && boxes[0].Top >= 80 && boxes[0].Top <= 95 && boxes[0].Left >= 110 && boxes[0].Left < 200);    }
+}
+
+Console.WriteLine("UpdateCheck");
+{
+    Check("tag v2.1.0", UpdateCheck.ParseTag("v2.1.0") == new Version(2, 1, 0));
+    Check("tag without v", UpdateCheck.ParseTag("2.1.0") == new Version(2, 1, 0));
+    Check("two-part tag", UpdateCheck.ParseTag("v3.0") == new Version(3, 0, 0));
+    Check("prerelease tag ignored", UpdateCheck.ParseTag("v2.1.0-beta") is null);
+    Check("four-part tag ignored", UpdateCheck.ParseTag("v2.1.0.4") is null);
+    Check("junk tag ignored", UpdateCheck.ParseTag("latest") is null);
+    Check("empty tag ignored", UpdateCheck.ParseTag("") is null && UpdateCheck.ParseTag(null) is null);
+    Check("signed number ignored", UpdateCheck.ParseTag("v-1.2.3") is null && UpdateCheck.ParseTag("v+1.2.3") is null);
+    Check("huge number ignored", UpdateCheck.ParseTag("v99999999.0.0") is null);
+
+    Check("release json read",
+        UpdateCheck.ParseLatestRelease("""{"tag_name":"v2.3.1","draft":false,"prerelease":false,"html_url":"https://evil.example"}""")
+            == new Version(2, 3, 1));
+    Check("prerelease json ignored", UpdateCheck.ParseLatestRelease("""{"tag_name":"v9.0.0","prerelease":true}""") is null);
+    Check("draft json ignored", UpdateCheck.ParseLatestRelease("""{"tag_name":"v9.0.0","draft":true}""") is null);
+    Check("missing tag ignored", UpdateCheck.ParseLatestRelease("""{"message":"Not Found"}""") is null);
+    Check("non-string tag ignored", UpdateCheck.ParseLatestRelease("""{"tag_name":5}""") is null);
+    Check("array body ignored", UpdateCheck.ParseLatestRelease("[]") is null);
+    Check("lone surrogate tag ignored, not thrown",
+        UpdateCheck.ParseLatestRelease("""{"tag_name":"\ud800"}""") is null);
+    Check("current version is the csproj version", UpdateCheck.CurrentVersion.Major >= 2);
+    Check("malformed body ignored", UpdateCheck.ParseLatestRelease("<html>rate limited</html>") is null);
+    Check("deep nesting rejected, not thrown",
+        UpdateCheck.ParseLatestRelease(new string('[', 100) + new string(']', 100)) is null);
+
+    var current = new Version(2, 0, 0, 0); // assembly versions carry a revision part
+    Check("newer minor is newer", UpdateCheck.IsNewer(new Version(2, 1, 0), current));
+    Check("same version is not newer", !UpdateCheck.IsNewer(new Version(2, 0, 0), current));
+    Check("older is not newer", !UpdateCheck.IsNewer(new Version(1, 9, 9), current));
+    Check("revision part ignored", !UpdateCheck.IsNewer(new Version(2, 0, 0), new Version(2, 0, 0, 7)));
+    Check("display form", UpdateCheck.Display(new Version(2, 1, 0, 0)) == "v2.1.0");
+    Check("notify a new version", UpdateCheck.ShouldNotify(new Version(2, 1, 0), current, ""));
+    Check("announce once", !UpdateCheck.ShouldNotify(new Version(2, 1, 0), current, "v2.1.0"));
+    Check("announce the next one", UpdateCheck.ShouldNotify(new Version(2, 2, 0), current, "v2.1.0"));
+    Check("never announce the running version", !UpdateCheck.ShouldNotify(new Version(2, 0, 0), current, ""));
 }
 
 Console.WriteLine("RunMarker");

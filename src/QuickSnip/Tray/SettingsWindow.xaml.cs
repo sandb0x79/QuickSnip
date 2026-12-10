@@ -46,6 +46,7 @@ public partial class SettingsWindow : Window
         SizeCapBox.Text = (cap > 0 ? cap : AppSettings.SuggestedLongEdgeCap).ToString();
         SizeCapBox.IsEnabled = cap > 0;
         AutoRedactCheck.IsChecked = settings.AutoRedactSecrets;
+        UpdateCheckBox.IsChecked = settings.CheckForUpdates;
         UpdatePrintScreenPanel();
         _initializing = false;
 
@@ -255,6 +256,14 @@ public partial class SettingsWindow : Window
         if (_initializing)
             return;
         _settings.AutoRedactSecrets = AutoRedactCheck.IsChecked == true;
+        SettingsStore.Save(_settings);
+    }
+
+    private void UpdateCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+            return;
+        _settings.CheckForUpdates = UpdateCheckBox.IsChecked == true;
         SettingsStore.Save(_settings);
     }
 
