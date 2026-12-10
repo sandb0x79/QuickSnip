@@ -22,7 +22,7 @@ Out (explicitly deferred): window capture, full-monitor capture, scrolling captu
 
 ## Project shape
 
-New top-level folder `Projects/QuickSnip/`, its own git repo. Single WPF project on `net10.0-windows` (same toolchain as QBJ Tools), one solution.
+Its own git repo. Single WPF project on `net10.0-windows`, one solution.
 
 ```
 QuickSnip/
@@ -32,7 +32,7 @@ QuickSnip/
     Capture/                # screen grab, overlay windows, redaction interaction
     Tray/                   # tray icon, menu, settings window
     Interop/                # RegisterHotKey and clipboard Win32 wrappers
-  tests/QuickSnip.Core.Tests/   # console harness, QBJ Tools style
+  tests/QuickSnip.Core.Tests/   # console harness
   docs/plans/               # this document
 ```
 
@@ -74,7 +74,7 @@ Handled explicitly:
 
 ## Testing
 
-`Core/` gets a console harness at `tests/QuickSnip.Core.Tests/` (QBJ Tools pattern: `dotnet run` prints pass/fail, no framework). Covers crop rect math including negative-direction drags, redaction burn-in, filename generation, settings round-trip.
+`Core/` gets a console harness at `tests/QuickSnip.Core.Tests/` (`dotnet run` prints pass/fail, no framework). Covers crop rect math including negative-direction drags, redaction burn-in, filename generation, settings round-trip.
 
 Overlay, hotkey, and clipboard layers are manual-test only, with a README checklist: mixed-DPI dual monitors, monitor asleep, RDP session, and the paste-target matrix (Claude desktop, VS Code, browser, Explorer, terminal).
 

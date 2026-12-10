@@ -1,4 +1,4 @@
-// Console test harness for QuickSnip.Core, QBJ Tools style: dotnet run prints pass/fail.
+// Console test harness for QuickSnip.Core: dotnet run prints pass/fail.
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -298,7 +298,7 @@ Console.WriteLine("SecretScanner");
     bool Covers(List<Rectangle> boxes, int wordIndex) => boxes.Any(b => b.Contains(wordIndex * 100 + 45, 10));
 
     Check("email boxed", Covers(Scan("contact", "gregg@example.com"), 1));
-    Check("ipv4 boxed", Covers(Scan("host", "192.168.1.30"), 1));
+    Check("ipv4 boxed", Covers(Scan("host", "203.0.113.30"), 1));
     Check("out-of-range dotted quad ignored", Scan("ver", "10.0.19041.0").Count == 0);
     Check("anthropic key boxed", Covers(Scan("sk-ant-api03-AbCdEfGhIjKlMnOpQrSt"), 0));
     Check("github token boxed", Covers(Scan("ghp_ABCDEFGHIJKLMNOPQRSTuvwx1234"), 0));

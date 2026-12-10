@@ -10,45 +10,61 @@ Press the hotkey, drag a region, optionally drag black boxes over anything sensi
 
 The paste target picks whichever format it understands. One capture, paste anywhere.
 
+## Features
+
+- Hotkey or mouse-button capture of a region, a single window (click it), or a whole monitor (F)
+- Redaction boxes, arrows and highlights, burned into the saved PNG
+- Automatic secret redaction: on-device Windows OCR finds keys, tokens, passwords, emails and IP addresses and boxes them before you share
+- Three-format clipboard (image, quoted path, file drop) so one capture pastes into chat apps, terminals and Explorer alike
+- WSL path style for pasting into WSL shells, and an optional size cap for LLM image limits
+- Recent captures in the tray menu for re-copying
+- Per-monitor DPI correct on mixed-DPI multi-monitor setups
+- No NuGet dependencies, no network access, no telemetry
+
 ## Install
 
-Each GitHub release carries a ready-built `QuickSnip.exe` (self-contained, no .NET install needed). The repo is private, so sign in to GitHub as the repo owner first.
+Requires Windows 10 version 2004 or later, 64-bit.
 
-1. Download `QuickSnip.exe` from the latest release on the [Releases page](https://github.com/sandb0x79/QuickSnip/releases).
+1. Download `QuickSnip.exe` from the latest release on the [Releases page](https://github.com/sandb0x79/QuickSnip/releases). It is self-contained; no .NET install is needed.
 2. Move it to `%LOCALAPPDATA%\Programs\QuickSnip` (create the folder if needed) and run it from there.
-3. SmartScreen may warn the first time because the exe is unsigned: click "More info", then "Run anyway".
+3. SmartScreen may warn the first time because the exe is not code-signed: click "More info", then "Run anyway".
 4. To start it with Windows, turn on launch-at-startup in the tray icon's Settings.
 
 To update, quit QuickSnip from the tray, replace the exe with the newer download, and start it again.
 
 ## Build and run
 
+Needs the .NET 10 SDK on Windows.
+
 ```
 dotnet build
 dotnet run --project src/QuickSnip
 ```
 
-Core logic tests (console harness, no framework):
+Core logic tests (console harness, no framework; exits non-zero on any failure):
 
 ```
 dotnet run --project tests/QuickSnip.Core.Tests
 ```
 
-## Distribution
+GitHub Actions runs the build and the harness on every push and pull request (`.github/workflows/build.yml`).
 
-Single self-contained exe (about 78 MB, no .NET install required):
+## Releasing
+
+Push a version tag and GitHub Actions publishes the single-file exe and attaches it to a new release (`.github/workflows/release.yml`):
+
+```
+git tag v2.1.0
+git push origin v2.1.0
+```
+
+To build the same exe locally (about 78 MB):
 
 ```
 dotnet publish src/QuickSnip -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-Copy `src/QuickSnip/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish/QuickSnip.exe` to a stable location (e.g. `%LOCALAPPDATA%\Programs\QuickSnip`) and run it from there; running it from the publish folder locks the exe and breaks the next publish. If QuickSnip is running from the build output, add `-p:OutDir=<temp folder>/ -o <temp folder>/publish` so the locked files are not touched.
-
-To ship a build for the Install steps above, attach the exe to a release:
-
-```
-gh release create vX.Y.Z path/to/QuickSnip.exe --target main --title "QuickSnip vX.Y.Z" --notes "..."
-```
+The exe lands in `src/QuickSnip/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish/`. Copy it somewhere stable before running it: running it from the publish folder locks the exe and breaks the next publish. If QuickSnip is already running from the build output, add `-p:OutDir=<temp folder>/ -o <temp folder>/publish` so the locked files are not touched.
 
 ## Usage
 
@@ -129,3 +145,17 @@ src/QuickSnip/
 tests/QuickSnip.Core.Tests/   console harness: dotnet run prints pass/fail
 docs/plans/                   design docs
 ```
+
+## Contributing
+
+Issues and pull requests are welcome. Before sending a change:
+
+- Run the harness (`dotnet run --project tests/QuickSnip.Core.Tests`) and walk the relevant lines of the manual test checklist above.
+- Keep pure logic in `Core/` with harness tests, and keep the zero-dependency rule unless there is a strong reason.
+- Larger changes start with a short design note in `docs/plans/`.
+
+To report a security problem (for example, a redaction miss that would leak a real secret), see [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
