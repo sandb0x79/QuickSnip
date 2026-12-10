@@ -10,6 +10,17 @@ Press the hotkey, drag a region, optionally drag black boxes over anything sensi
 
 The paste target picks whichever format it understands. One capture, paste anywhere.
 
+## Install
+
+Each GitHub release carries a ready-built `QuickSnip.exe` (self-contained, no .NET install needed). The repo is private, so sign in to GitHub as the repo owner first.
+
+1. Download `QuickSnip.exe` from the latest release on the [Releases page](https://github.com/sandb0x79/QuickSnip/releases).
+2. Move it to `%LOCALAPPDATA%\Programs\QuickSnip` (create the folder if needed) and run it from there.
+3. SmartScreen may warn the first time because the exe is unsigned: click "More info", then "Run anyway".
+4. To start it with Windows, turn on launch-at-startup in the tray icon's Settings.
+
+To update, quit QuickSnip from the tray, replace the exe with the newer download, and start it again.
+
 ## Build and run
 
 ```
@@ -31,7 +42,13 @@ Single self-contained exe (about 78 MB, no .NET install required):
 dotnet publish src/QuickSnip -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
 ```
 
-Copy `src/QuickSnip/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish/QuickSnip.exe` to a stable location (e.g. `%LOCALAPPDATA%\Programs\QuickSnip`) and run it from there; running it from the publish folder locks the exe and breaks the next publish.
+Copy `src/QuickSnip/bin/Release/net10.0-windows10.0.19041.0/win-x64/publish/QuickSnip.exe` to a stable location (e.g. `%LOCALAPPDATA%\Programs\QuickSnip`) and run it from there; running it from the publish folder locks the exe and breaks the next publish. If QuickSnip is running from the build output, add `-p:OutDir=<temp folder>/ -o <temp folder>/publish` so the locked files are not touched.
+
+To ship a build for the Install steps above, attach the exe to a release:
+
+```
+gh release create vX.Y.Z path/to/QuickSnip.exe --target main --title "QuickSnip vX.Y.Z" --notes "..."
+```
 
 ## Usage
 
