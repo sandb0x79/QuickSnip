@@ -26,12 +26,15 @@ The paste target picks whichever format it understands. One capture, paste anywh
 
 Requires Windows 10 version 2004 or later, 64-bit.
 
-1. Download `QuickSnip.exe` from the latest release on the [Releases page](https://github.com/sandb0x79/QuickSnip/releases). It is self-contained; no .NET install is needed.
-2. Move it to `%LOCALAPPDATA%\Programs\QuickSnip` (create the folder if needed) and run it from there.
-3. SmartScreen may warn the first time because the exe is not code-signed: click "More info", then "Run anyway".
-4. To start it with Windows, turn on launch-at-startup in the tray icon's Settings.
+1. Download `QuickSnip-Setup.exe` from the latest release on the [Releases page](https://github.com/sandb0x79/QuickSnip/releases) and run it. No admin rights are needed, and no .NET install.
+2. SmartScreen may warn the first time because the installer is not code-signed: click "More info", then "Run anyway".
+3. Setup installs to `%LOCALAPPDATA%\Programs\QuickSnip`, adds a Start menu entry, sets QuickSnip to start when you sign in (untick that box if you don't want it), and starts it when you finish with "Start QuickSnip now" ticked. Uninstall it from Settings > Apps; your settings in `%APPDATA%\QuickSnip` are kept.
 
-QuickSnip tells you when a newer release is out: a tray balloon (once per version) and an "Update available" item at the top of the tray menu, both of which open the Releases page. "Check for updates" in the tray menu checks on demand and shows the version you have. To update, quit QuickSnip from the tray, replace the exe with the newer download, and start it again.
+You can change launch-at-startup any time in the tray icon's Settings. Running a newer Setup over an existing install keeps that choice.
+
+Manual install instead: download `QuickSnip.exe` from the same release, put it in `%LOCALAPPDATA%\Programs\QuickSnip`, run it, and turn on launch-at-startup in Settings.
+
+QuickSnip tells you when a newer release is out: a tray balloon (once per version) and an "Update available" item at the top of the tray menu, both of which open the Releases page. "Check for updates" in the tray menu checks on demand and shows the version you have. To update, run the newer `QuickSnip-Setup.exe`; it closes the running copy, replaces it, and offers to start it again.
 
 ## Build and run
 
@@ -52,7 +55,7 @@ GitHub Actions runs the build and the harness on every push and pull request (`.
 
 ## Releasing
 
-Push a version tag and GitHub Actions publishes the single-file exe and attaches it to a new release (`.github/workflows/release.yml`):
+Push a version tag and GitHub Actions publishes the single-file exe, builds `QuickSnip-Setup.exe` from `installer/QuickSnip.iss` (Inno Setup 6), and attaches both to a new release (`.github/workflows/release.yml`):
 
 ```
 git tag v2.1.0

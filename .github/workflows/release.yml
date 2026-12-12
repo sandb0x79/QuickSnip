@@ -41,11 +41,27 @@ jobs:
         shell: pwsh
         run: dotnet publish src/QuickSnip -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true "-p:Version=$env:VERSION" -o publish
 
+      # Inno Setup 6 ships on the Windows runner image; install it only if a new image drops it.
+      # The fallback is pinned to the version the installer was tested with (6.7.3).
+      - name: Build installer
+        env:
+          VERSION: ${{ steps.version.outputs.number }}
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --version 6.7.3 -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if (-not (Test-Path $iscc)) { Write-Error "ISCC.exe not found at $iscc"; exit 1 }
+          }
+          & $iscc "/DAppVersion=$env:VERSION" "/DPublishDir=$PWD\publish" "/O$PWD\publish" installer\QuickSnip.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Create release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$env:GITHUB_REF_NAME" publish/QuickSnip.exe `
+          gh release create "$env:GITHUB_REF_NAME" publish/QuickSnip-Setup.exe publish/QuickSnip.exe `
             --title "QuickSnip $env:GITHUB_REF_NAME" `
-            --notes "Self-contained single-file build for Windows 10 (2004+) x64. No .NET install needed. See the README's Install section."
+            --notes "Run QuickSnip-Setup.exe to install (no admin needed; it also sets QuickSnip to start with Windows). QuickSnip.exe is the same app as a standalone exe for a manual install. Windows 10 (2004+) x64, no .NET install needed. See the README's Install section."
