@@ -19,7 +19,7 @@
     <ApplicationIcon>Assets\QuickSnip.ico</ApplicationIcon>
     <!-- The update check compares this with the latest GitHub release tag. Release builds
          override it from the tag (release.yml); bump it here when cutting a release by hand. -->
-    <Version>2.4.0</Version>
+    <Version>2.5.0</Version>
   </PropertyGroup>
 
   <!-- WinForms turns on implicit global usings for System.Windows.Forms and System.Drawing,
