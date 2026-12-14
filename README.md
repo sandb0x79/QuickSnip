@@ -26,6 +26,10 @@ The paste target picks whichever format it understands. One capture, paste anywh
 
 Requires Windows 10 version 2004 or later, 64-bit.
 
+**With winget** (pending approval in the winget catalog): `winget install sandb0x79.QuickSnip` installs the same per-user Setup silently, with start at sign-in turned on. `winget upgrade sandb0x79.QuickSnip` updates it.
+
+Or install by hand:
+
 1. Download `QuickSnip-Setup.exe` from the latest release on the [Releases page](https://github.com/sandb0x79/QuickSnip/releases) and run it. No admin rights are needed, and no .NET install.
 2. SmartScreen may warn the first time because the installer is not code-signed: click "More info", then "Run anyway".
 3. Setup installs to `%LOCALAPPDATA%\Programs\QuickSnip`, adds a Start menu entry, sets QuickSnip to start when you sign in (untick that box if you don't want it), and starts it when you finish with "Start QuickSnip now" ticked. Uninstall it from Settings > Apps; your settings in `%APPDATA%\QuickSnip` are kept.
