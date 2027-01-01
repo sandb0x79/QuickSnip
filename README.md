@@ -106,6 +106,10 @@ The update check sends one HTTPS request to `api.github.com` for this repository
 
 Settings live at `%APPDATA%\QuickSnip\settings.json`; errors log to `%APPDATA%\QuickSnip\quicksnip.log`.
 
+## Privacy
+
+Captures stay on your PC and there is no telemetry. See the [privacy policy](PRIVACY.md) for what is stored, where, and what the update check sends.
+
 ## Logo
 
 Viewfinder brackets around a redaction bar, graphite and amber. `docs/logo.svg` is the master; `src/QuickSnip/Core/LogoRenderer.cs` draws the same shapes for the tray icon at runtime (red tile when the hotkey is not active) and for the exe icon. After changing the renderer, regenerate the exe icon (`docs/logo-preview.png` shows every size on light and dark):
