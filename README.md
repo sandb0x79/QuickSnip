@@ -26,7 +26,7 @@ The paste target picks whichever format it understands. One capture, paste anywh
 
 Requires Windows 10 version 2004 or later, 64-bit.
 
-**With winget** (pending approval in the winget catalog): `winget install sandb0x79.QuickSnip` installs the same per-user Setup silently, with start at sign-in turned on. `winget upgrade sandb0x79.QuickSnip` updates it.
+**With winget**: `winget install sandb0x79.QuickSnip` installs the same per-user Setup silently, with start at sign-in turned on. `winget upgrade sandb0x79.QuickSnip` updates it.
 
 Or install by hand:
 
